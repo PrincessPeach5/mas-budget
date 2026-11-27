@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mas Budget">
+<meta name="theme-color" content="#4c1d95">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Mas Budget – Household Tracker</title>
+<style>
+:root{--bg:#1e1033;--card:#2d1b4e;--card2:#3b2566;--txt:#f5f3ff;--mut:#c4b5fd;--gold:#facc15;--pink:#f472b6;--grn:#4ade80;--red:#f87171;--blue:#7dd3fc}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",Roboto,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 84px)}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:0 0 10px}
+.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border-radius:20px;padding:16px;margin:12px 0;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.hero{background:linear-gradient(135deg,#7c3aed,#db2777);}
+.row{display:flex;gap:10px;align-items:center}.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.lvl{font-size:13px;color:#fde68a;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
+.lvlname{font-size:22px;font-weight:800}
+.pts{font-size:30px;font-weight:900;color:var(--gold)}
+.bar{height:14px;background:rgba(255,255,255,.18);border-radius:99px;overflow:hidden;position:relative;display:flex}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#facc15,#fb923c)}
+.ringbar{height:26px}.ringbar>i{background:linear-gradient(90deg,#f472b6,#a78bfa,#7dd3fc)}
+.chip{background:rgba(255,255,255,.15);border-radius:99px;padding:6px 11px;font-size:13px;font-weight:600}
+input,select,textarea{width:100%;font-size:18px;padding:13px 14px;border-radius:14px;border:2px solid #5b3e91;background:#1a0d2e;color:var(--txt);outline:none;font-family:inherit}
+input:focus,select:focus,textarea:focus{border-color:var(--pink)}
+.big{font-size:34px;font-weight:800;text-align:center;padding:16px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 5px}
+button{font:inherit;border:0;border-radius:16px;padding:14px 16px;font-weight:800;font-size:17px;color:#1e1033;background:var(--gold);width:100%;cursor:pointer}
+button.alt{background:var(--card2);color:var(--txt)}button.sm{width:auto;padding:8px 12px;font-size:14px;border-radius:12px}
+button.pink{background:linear-gradient(90deg,#f472b6,#a78bfa);color:#fff}
+button.danger{background:var(--card2);color:var(--red)}
+button:active{transform:scale(.97)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.sp{background:var(--card2);border-radius:14px;padding:10px}
+.sp b{display:block;font-size:20px}.sp span{font-size:12px;color:var(--mut)}
+.short{color:var(--red);font-weight:700;font-size:14px;margin-top:8px}
+.grid3{display:flex;flex-wrap:wrap;gap:8px}
+.stat{background:var(--card2);border-radius:14px;padding:10px;text-align:center;flex:1 1 90px;min-width:90px}
+.stat b{display:block;font-size:22px}.stat span{font-size:11px;color:var(--mut)}
+.hist{list-style:none;padding:0;margin:0}
+.hist li{background:var(--card2);border-radius:14px;padding:11px;margin-bottom:8px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;background:#140a24ee;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);border-top:1px solid #3b2566;z-index:5}
+.tabs button{background:none;color:var(--mut);font-size:11px;padding:6px 2px;border-radius:10px}
+.tabs button .e{display:block;font-size:22px}
+.tabs button.on{color:#fff;background:#2d1b4e}
+.page{display:none}.page.on{display:block}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%) translateY(-150%);background:#fff;color:#1e1033;padding:12px 18px;border-radius:16px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .35s;z-index:20;max-width:92vw;text-align:center}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.ok{color:var(--grn)}.warn{color:#fdba74}
+.switch{width:48px;height:28px;border-radius:99px;background:var(--card2);position:relative;flex:0 0 48px}
+.switch.on{background:var(--pink)}
+.switch i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:99px;background:#fff;transition:left .15s}
+.switch.on i{left:23px}
+.cat{background:var(--card);border-radius:20px;padding:16px;margin:8px 0;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.cat .amt{width:120px;flex:0 0 120px}
+.live{font-size:13px;color:var(--gold);margin-top:6px}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+
+<section class="page on" id="p-home">
+  <div class="row between wrap">
+    <div><h1>💰 Mas Budget</h1><div class="sub">Peaches &amp; Wiley · weekly paycheck tracker</div></div>
+    <div class="chip" id="incomeChip">One income</div>
+  </div>
+
+  <div class="card hero">
+    <div class="row between wrap">
+      <div>
+        <div class="lvl" id="heroLvl">Savings rate</div>
+        <div class="lvlname" id="heroName">37% this month</div>
+      </div>
+      <div style="text-align:right">
+        <div class="pts" id="heroPts">$0</div>
+        <div class="sub" style="color:#fde68a" id="heroSub">set aside</div>
+      </div>
+    </div>
+    <div class="bar" style="margin-top:12px"><i id="spendBar" style="width:0;background:rgba(255,255,255,.35)"></i><i id="saveBar" style="width:0"></i></div>
+    <div class="sub" style="color:#fff;margin-top:6px" id="heroLine"></div>
+  </div>
+
+  <div class="card">
+    <h2>💵 Log this week's paycheck</h2>
+    <input id="payIn" class="big" type="number" inputmode="decimal" step="0.01" placeholder="$0.00">
+    <div class="sub" style="text-align:center;margin-top:6px" id="forWeek"></div>
+    <div class="split" id="preview"></div>
+    <div id="previewShort"></div>
+    <div class="split" style="margin-top:10px">
+      <div><label>Hours worked</label><input id="hoursIn" type="number" inputmode="decimal" step="0.01" value="40"></div>
+      <div><label>Payday</label><input id="dateIn" type="date"></div>
+    </div>
+    <button style="margin-top:14px" id="logBtn">Log it! 🎉</button>
+  </div>
+
+  <div class="card">
+    <div class="row between wrap"><h2 style="margin:0">This month</h2><b id="monthLabel"></b></div>
+    <div class="grid3" style="margin-top:12px">
+      <div class="stat"><b id="mTotal">$0</b><span>logged so far</span></div>
+      <div class="stat"><b id="mAvg">$0</b><span>avg weekly pay</span></div>
+      <div class="stat"><b id="mProj">$0</b><span>projected pay</span></div>
+    </div>
+    <div class="sub" style="margin-top:10px" id="monthNote"></div>
+  </div>
+</section>
+
+<section class="page" id="p-budget">
+  <h1>📊 Budget</h1>
+  <div class="sub">Jacksonville estimates for two people. Every line is editable. Fixed bills stay put; flexible spending and savings move with income.</div>
+
+  <div class="card hero">
+    <div class="row between wrap">
+      <div>
+        <div class="lvl">Monthly plan</div>
+        <div class="lvlname" id="budIncome">$0 income</div>
+      </div>
+      <div style="text-align:right">
+        <div class="pts" id="budRate">0%</div>
+        <div class="sub" style="color:#fde68a">savings rate</div>
+      </div>
+    </div>
+    <div class="bar ringbar" style="margin-top:12px"><i id="budSpendBar" style="width:0;background:linear-gradient(90deg,#f472b6,#a78bfa)"></i><i id="budSaveBar" style="width:0;background:linear-gradient(90deg,#7dd3fc,#4ade80)"></i></div>
+    <div class="row between wrap sub" style="color:#fff;margin-top:6px">
+      <span id="budSpendLbl"></span><span id="budSaveLbl"></span>
+    </div>
+  </div>
+
+  <div class="grid3" id="budStats"></div>
+  <div id="catList"></div>
+  <button class="alt" style="margin-top:12px" id="resetCats">Reset categories to defaults</button>
+</section>
+
+<section class="page" id="p-hist">
+  <h1>📒 History</h1>
+  <div class="sub">Every paycheck you log is saved on this phone.</div>
+  <div class="card"><div class="grid3" id="histTotals"></div></div>
+  <ul class="hist" id="histList"></ul>
+</section>
+
+<section class="page" id="p-set">
+  <h1>⚙️ Settings</h1>
+  <div class="sub">Household income and backups.</div>
+
+  <div class="card">
+    <h2>Wiley's income</h2>
+    <div class="row between wrap" id="wileyToggle" style="cursor:pointer">
+      <div>
+        <div style="font-weight:800">Include Wiley's income</div>
+        <div class="sub">Off until she has a paycheck. The budget recalculates when you turn it on.</div>
+      </div>
+      <div class="switch" id="wileySwitch"><i></i></div>
+    </div>
+    <div id="wileyFields" style="display:none">
+      <label>Wiley's monthly take-home ($)</label>
+      <input id="wileyIn" type="number" inputmode="decimal" step="0.01" placeholder="0">
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Backup</h2>
+    <div class="sub">Paychecks and edits are saved in this browser. Export a backup now and then, and save it to Files or email it to yourself.</div>
+    <button class="alt" style="margin-top:12px" id="expBtn">⬇️ Export backup</button>
+    <button class="alt" style="margin-top:10px" id="impBtn">⬆️ Import backup</button>
+    <input type="file" id="impFile" accept="application/json,.json" style="display:none">
+    <button class="danger" style="margin-top:10px" id="resetBtn">Reset everything</button>
+  </div>
+
+  <div class="sub" style="text-align:center;margin-top:16px">Tip: in Safari tap Share → Add to Home Screen to make this an app. Built by Todd for Nick and Wiley. Category amounts are estimates, not advice.</div>
+</section>
+
+<nav class="tabs">
+  <button class="on" data-p="home"><span class="e">🏠</span>Home</button>
+  <button data-p="budget"><span class="e">📊</span>Budget</button>
+  <button data-p="hist"><span class="e">📒</span>History</button>
+  <button data-p="set"><span class="e">⚙️</span>Settings</button>
+</nav>
+
+<script>
+(function(){
+"use strict";
+var KEY="masHouseholdBudget.v1";
+var WEEKS=4.33;
+var DEFAULT_WEEKLY=800;
+var DEFAULT_MONTHLY=Math.round(DEFAULT_WEEKLY*WEEKS);
+var $=function(id){return document.getElementById(id)};
+var money=function(n){
+  var v=Math.round(n*100)/100;
+  var sign=v<0?"-":"";
+  return sign+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+};
+var money0=function(n){
+  var v=Math.round(n);
+  var sign=v<0?"-":"";
+  return sign+"$"+Math.abs(v).toLocaleString("en-US");
+};
+function parseAmt(s){
+  var n=Number(String(s==null?"":s).replace(/[$,\s]/g,""));
+  return isFinite(n)?n:0;
+}
+function todayISO(){
+  var d=new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function monthPrefix(iso){return String(iso||"").slice(0,7)}
+function nice(iso){
+  var a=String(iso||"").split("-");
+  if(a.length!==3) return iso||"";
+  var d=new Date(+a[0],+a[1]-1,+a[2],12);
+  return d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"});
+}
+function kindLabel(k){return k==="fixed"?"Fixed":k==="flex"?"Flexible":"Savings"}
+function escapeHtml(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function defaultCats(){return [
+  {id:"rent",name:"Rent / mortgage",base:0,kind:"fixed",note:"Fill in when you know it."},
+  {id:"utils",name:"Utilities",base:210,kind:"fixed",note:"Estimate: electric about $140 + water, sewer, and trash about $70, Jacksonville."},
+  {id:"phones",name:"Phones",base:80,kind:"fixed",note:"Estimate: two lines, prepaid or budget carrier."},
+  {id:"internet",name:"Internet",base:65,kind:"fixed",note:"Estimate: typical basic plan."},
+  {id:"groceries",name:"Groceries (2 people)",base:550,kind:"flex",note:"Estimate: two adults cooking at home most nights."},
+  {id:"car",name:"Gas / car",base:210,kind:"flex",note:"Estimate: fuel about $160 + $50 set aside for maintenance."},
+  {id:"carins",name:"Car insurance",base:170,kind:"fixed",note:"Estimate: Florida rates run high. Replace with your premium."},
+  {id:"renters",name:"Renter's insurance",base:15,kind:"fixed",note:"Estimate: often required once you have a lease."},
+  {id:"dog",name:"Dog (Peach)",base:90,kind:"flex",note:"Estimate: food, flea and heartworm, routine vet fund."},
+  {id:"subs",name:"Subscriptions",base:30,kind:"flex",note:"Estimate: streaming and apps. Cancel anything you do not use."},
+  {id:"fun",name:"Personal / fun",base:758,kind:"flex",note:"$175 a week, your current split, for dates, takeout, personal care, clothes, and gifts."},
+  {id:"emergency",name:"Emergency fund",base:500,kind:"save",note:"Build a 3 to 6 month cushion in a savings account."},
+  {id:"savings",name:"Savings / investing",base:786,kind:"save",note:"Covers more than the 15% investing target, plus extra leftover."}
+]}
+
+function mergeCats(saved){
+  var by={};
+  if(saved&&saved.length){
+    for(var i=0;i<saved.length;i++) by[saved[i].id]=saved[i];
+  }
+  var defs=defaultCats();
+  return defs.map(function(d){
+    var prev=by[d.id];
+    if(!prev) return d;
+    var base=Number(prev.base);
+    return {id:d.id,name:d.name,base:isFinite(base)?base:d.base,kind:d.kind,note:d.note};
+  });
+}
+
+function seed(){return{categories:defaultCats(),paychecks:[],wileyOn:false,wileyMonthly:0}}
+
+var S;
+function load(){
+  try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+  if(!S||typeof S!=="object") S=seed();
+  S.categories=mergeCats(S.categories);
+  S.paychecks=Array.isArray(S.paychecks)?S.paychecks:[];
+  S.wileyOn=!!S.wileyOn;
+  S.wileyMonthly=isFinite(S.wileyMonthly)?Number(S.wileyMonthly):0;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+function distribute(list,pool,amounts){
+  var basesum=0,i;
+  for(i=0;i<list.length;i++) basesum+=list[i].base;
+  if(!list.length) return;
+  if(basesum<=0||pool<=0){
+    for(i=0;i<list.length;i++) amounts[list[i].id]=0;
+    return;
+  }
+  var used=0;
+  for(i=0;i<list.length;i++){
+    if(i===list.length-1) amounts[list[i].id]=Math.max(0,Math.round(pool-used));
+    else{
+      var v=Math.round(list[i].base*pool/basesum);
+      amounts[list[i].id]=v;
+      used+=v;
+    }
+  }
+}
+
+function scaleBudget(income,cats){
+  var fixed=[],flex=[],save=[],i,c;
+  for(i=0;i<cats.length;i++){
+    c=cats[i];
+    if(c.kind==="fixed") fixed.push(c);
+    else if(c.kind==="flex") flex.push(c);
+    else save.push(c);
+  }
+  var sum=function(xs){var s=0,j;for(j=0;j<xs.length;j++) s+=xs[j].base;return s};
+  var fSum=sum(fixed),xSum=sum(flex),sSum=sum(save);
+  var amounts={},inc=Math.round(income);
+  if(inc>=fSum+xSum+sSum){
+    var surplus=inc-(fSum+xSum+sSum);
+    var toFlex=Math.round(surplus*0.3);
+    var toSave=surplus-toFlex;
+    for(i=0;i<fixed.length;i++) amounts[fixed[i].id]=fixed[i].base;
+    distribute(flex,xSum+toFlex,amounts);
+    distribute(save,sSum+toSave,amounts);
+  }else if(inc>=fSum+xSum){
+    for(i=0;i<fixed.length;i++) amounts[fixed[i].id]=fixed[i].base;
+    for(i=0;i<flex.length;i++) amounts[flex[i].id]=flex[i].base;
+    distribute(save,inc-fSum-xSum,amounts);
+  }else if(inc>=fSum){
+    for(i=0;i<fixed.length;i++) amounts[fixed[i].id]=fixed[i].base;
+    distribute(flex,inc-fSum,amounts);
+    for(i=0;i<save.length;i++) amounts[save[i].id]=0;
+  }else{
+    for(i=0;i<fixed.length;i++) amounts[fixed[i].id]=fixed[i].base;
+    for(i=0;i<flex.length;i++) amounts[flex[i].id]=0;
+    for(i=0;i<save.length;i++) amounts[save[i].id]=0;
+  }
+  var spending=0,saved=0;
+  for(i=0;i<cats.length;i++){
+    var v=amounts[cats[i].id]||0;
+    if(cats[i].kind==="save") saved+=v; else spending+=v;
+  }
+  var leftover=inc-spending-saved;
+  var shortfall=inc<fSum?fSum-inc:0;
+  var rate=inc>0?saved/inc:0;
+  return {amounts:amounts,leftover:leftover,shortfall:shortfall,spending:spending,saved:saved,rate:rate};
+}
+
+function incomeState(){
+  var thisMonth=monthPrefix(todayISO());
+  var monthPays=[],i,monthTotal=0;
+  for(i=0;i<S.paychecks.length;i++){
+    if(monthPrefix(S.paychecks[i].date)===thisMonth){
+      monthPays.push(S.paychecks[i]);
+      monthTotal+=S.paychecks[i].pay;
+    }
+  }
+  var avg,all=0;
+  if(monthPays.length>0) avg=monthTotal/monthPays.length;
+  else if(S.paychecks.length>0){
+    for(i=0;i<S.paychecks.length;i++) all+=S.paychecks[i].pay;
+    avg=all/S.paychecks.length;
+  }else avg=DEFAULT_WEEKLY;
+  var projectedHis=monthPays.length>=4?Math.round(monthTotal):Math.round(avg*WEEKS);
+  var wiley=S.wileyOn?Math.max(0,S.wileyMonthly||0):0;
+  return {thisMonth:thisMonth,monthPays:monthPays,monthTotal:monthTotal,avgWeekly:avg,projectedHis:projectedHis,wiley:wiley,household:projectedHis+wiley};
+}
+
+var toastTimer=0;
+function toast(msg){
+  var el=$("toast");
+  el.textContent=msg;
+  el.className="toast show";
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){el.className="toast"},2600);
+}
+
+function showPage(id){
+  var pages=document.querySelectorAll(".page");
+  var i;
+  for(i=0;i<pages.length;i++) pages[i].classList.toggle("on",pages[i].id==="p-"+id);
+  var tabs=document.querySelectorAll(".tabs button");
+  for(i=0;i<tabs.length;i++) tabs[i].classList.toggle("on",tabs[i].getAttribute("data-p")===id);
+}
+
+function planFor(household){return scaleBudget(household,S.categories)}
+
+function renderHero(inc,plan,prefix){
+  var ratePct=Math.round(plan.rate*1000)/10;
+  var spendPct=inc.household>0?Math.min(100,(plan.spending/inc.household)*100):0;
+  var savePct=inc.household>0?Math.min(100-spendPct,(plan.saved/inc.household)*100):0;
+  if(prefix==="home"){
+    $("heroLvl").textContent=plan.shortfall>0?"Shortfall":"Savings rate";
+    $("heroName").textContent=plan.shortfall>0?money0(plan.shortfall)+" short":ratePct+"% this month";
+    $("heroPts").textContent=plan.shortfall>0?money0(-plan.shortfall):money0(plan.saved);
+    $("heroSub").textContent=plan.shortfall>0?"to cover":"set aside";
+    $("spendBar").style.width=spendPct+"%";
+    $("saveBar").style.width=savePct+"%";
+    $("heroLine").textContent=money0(plan.spending)+" living costs · "+money0(plan.saved)+" saved on "+money0(inc.household)+" income";
+  }else{
+    $("budIncome").textContent=money0(inc.household)+" income";
+    $("budRate").textContent=ratePct+"%";
+    $("budSpendBar").style.width=spendPct+"%";
+    $("budSaveBar").style.width=savePct+"%";
+    $("budSpendLbl").textContent="Living "+money0(plan.spending);
+    $("budSaveLbl").textContent="Saved "+money0(plan.saved);
+  }
+}
+
+function previewPlan(){
+  var inc=incomeState();
+  var typed=parseAmt($("payIn").value);
+  var previewIncome=(typed>0?typed*WEEKS:inc.projectedHis)+inc.wiley;
+  return scaleBudget(previewIncome,S.categories);
+}
+
+function renderPreview(){
+  var p=previewPlan();
+  var ess=((p.spending-(p.amounts.fun||0))/WEEKS);
+  var tiles=[
+    ["Essentials / week",money(ess)],
+    ["Fun / week",money((p.amounts.fun||0)/WEEKS)],
+    ["Emergency / week",money((p.amounts.emergency||0)/WEEKS)],
+    ["Savings / week",money((p.amounts.savings||0)/WEEKS)]
+  ];
+  var html="",i;
+  for(i=0;i<tiles.length;i++) html+='<div class="sp"><span>'+tiles[i][0]+'</span><b>'+tiles[i][1]+'</b></div>';
+  $("preview").innerHTML=html;
+  if(p.shortfall>0){
+    $("previewShort").innerHTML='<div class="short">Fixed bills are '+money(p.shortfall)+' above this income. Edit a fixed category or a later paycheck will need to cover it.</div>';
+  }else $("previewShort").innerHTML="";
+}
+
+function renderHome(){
+  var inc=incomeState();
+  var plan=planFor(inc.household);
+  $("incomeChip").textContent=S.wileyOn?"Two incomes":"One income";
+  renderHero(inc,plan,"home");
+  $("forWeek").textContent="Take-home for "+nice($("dateIn").value||todayISO());
+  renderPreview();
+  $("monthLabel").textContent=inc.thisMonth;
+  $("mTotal").textContent=money0(inc.monthTotal);
+  $("mAvg").textContent=money0(inc.avgWeekly);
+  $("mProj").textContent=money0(inc.projectedHis);
+  if(S.wileyOn&&inc.wiley>0){
+    $("monthNote").textContent="Plus Wiley "+money(inc.wiley)+" · household "+money0(inc.household);
+  }else{
+    $("monthNote").textContent="Projected pay uses "+WEEKS+" weeks per month"+(inc.monthPays.length===0?", based on an $800 week until you log one":"")+".";
+  }
+}
+
+function renderBudget(){
+  var inc=incomeState();
+  var plan=planFor(inc.household);
+  renderHero(inc,plan,"bud");
+  var leftover=plan.shortfall>0?money0(-plan.shortfall):money0(plan.leftover);
+  var leftoverLbl=plan.shortfall>0?"shortfall":"unallocated";
+  var leftoverColor=plan.shortfall>0?"var(--red)":"var(--grn)";
+  $("budStats").innerHTML=
+    '<div class="stat"><b>'+money0(plan.spending)+'</b><span>living costs</span></div>'+
+    '<div class="stat"><b style="color:var(--gold)">'+money0(plan.saved)+'</b><span>saved</span></div>'+
+    '<div class="stat"><b style="color:'+leftoverColor+'">'+leftover+'</b><span>'+leftoverLbl+'</span></div>';
+  var html="",i,c,live,scaled;
+  for(i=0;i<S.categories.length;i++){
+    c=S.categories[i];
+    live=plan.amounts[c.id]||0;
+    scaled=Math.round(live)!==Math.round(c.base);
+    html+='<div class="cat"><div class="row between wrap">'+
+      '<div style="flex:1 1 160px"><div style="font-weight:800;font-size:16px">'+escapeHtml(c.name)+'</div>'+
+      '<div class="sub" style="margin-top:2px">'+kindLabel(c.kind)+' · '+escapeHtml(c.note)+'</div>'+
+      (scaled?'<div class="live">This month: '+money(live)+' / mo</div>':'<div class="sub" style="margin-top:6px">'+money(c.base/WEEKS)+' per week</div>')+
+      '</div><div class="amt"><input type="number" inputmode="decimal" step="0.01" min="0" data-cat="'+c.id+'" value="'+c.base+'"></div></div></div>';
+  }
+  $("catList").innerHTML=html;
+  var inputs=$("catList").querySelectorAll("input");
+  for(i=0;i<inputs.length;i++){
+    inputs[i].addEventListener("change",onCatChange);
+  }
+}
+
+function onCatChange(e){
+  var id=e.target.getAttribute("data-cat");
+  var n=Math.max(0,parseAmt(e.target.value));
+  var i;
+  for(i=0;i<S.categories.length;i++){
+    if(S.categories[i].id===id){S.categories[i].base=n;break}
+  }
+  save();
+  renderBudget();
+  renderHome();
+}
+
+function renderHistory(){
+  var inc=incomeState();
+  var all=0,i,p;
+  for(i=0;i<S.paychecks.length;i++) all+=S.paychecks[i].pay;
+  $("histTotals").innerHTML=
+    '<div class="stat"><b>'+money0(all)+'</b><span>take-home logged</span></div>'+
+    '<div class="stat"><b>'+S.paychecks.length+'</b><span>paychecks</span></div>'+
+    '<div class="stat"><b>'+money0(inc.avgWeekly)+'</b><span>average week</span></div>';
+  var html="";
+  for(i=0;i<S.paychecks.length;i++){
+    p=S.paychecks[i];
+    html+='<li><div class="row between wrap"><b>'+escapeHtml(nice(p.date))+' · '+money(p.pay)+'</b>'+
+      '<span style="color:var(--gold);font-weight:800">'+escapeHtml(String(p.hours))+' hrs</span></div>'+
+      '<button class="danger sm" style="margin-top:8px" data-del="'+escapeHtml(p.id)+'">Delete</button></li>';
+  }
+  $("histList").innerHTML=html;
+  var dels=$("histList").querySelectorAll("[data-del]");
+  for(i=0;i<dels.length;i++){
+    dels[i].addEventListener("click",function(ev){
+      var id=ev.currentTarget.getAttribute("data-del");
+      S.paychecks=S.paychecks.filter(function(x){return x.id!==id});
+      save();
+      render();
+    });
+  }
+}
+
+function renderSettings(){
+  $("wileySwitch").className="switch"+(S.wileyOn?" on":"");
+  $("wileyFields").style.display=S.wileyOn?"block":"none";
+  if(document.activeElement!==$("wileyIn")){
+    $("wileyIn").value=S.wileyMonthly?String(S.wileyMonthly):"";
+  }
+}
+
+function render(){
+  renderHome();
+  renderBudget();
+  renderHistory();
+  renderSettings();
+}
+
+function logPaycheck(){
+  var pay=parseAmt($("payIn").value);
+  var hours=parseAmt($("hoursIn").value);
+  var date=$("dateIn").value||todayISO();
+  if(!(pay>0)){toast("Enter this week's take-home first.");return}
+  S.paychecks.push({
+    id:"p-"+Date.now().toString(),
+    date:date,
+    hours:hours>0?hours:40,
+    pay:Math.round(pay*100)/100
+  });
+  S.paychecks.sort(function(a,b){return a.date<b.date?1:-1});
+  save();
+  $("payIn").value="";
+  toast("Paycheck logged.");
+  render();
+}
+
+$("logBtn").addEventListener("click",logPaycheck);
+$("payIn").addEventListener("input",renderPreview);
+$("payIn").addEventListener("keydown",function(e){if(e.key==="Enter") logPaycheck()});
+$("hoursIn").addEventListener("keydown",function(e){if(e.key==="Enter") logPaycheck()});
+$("dateIn").addEventListener("change",function(){
+  $("forWeek").textContent="Take-home for "+nice($("dateIn").value||todayISO());
+});
+
+$("resetCats").addEventListener("click",function(){
+  S.categories=defaultCats();
+  save();
+  toast("Budget categories reset.");
+  render();
+});
+
+$("wileyToggle").addEventListener("click",function(e){
+  if(e.target&&e.target.id==="wileyIn") return;
+  S.wileyOn=!S.wileyOn;
+  save();
+  render();
+});
+$("wileyIn").addEventListener("click",function(e){e.stopPropagation()});
+$("wileyIn").addEventListener("change",function(){
+  S.wileyMonthly=Math.max(0,parseAmt($("wileyIn").value));
+  save();
+  render();
+});
+
+$("expBtn").addEventListener("click",function(){
+  var blob=new Blob([JSON.stringify({
+    categories:S.categories,
+    paychecks:S.paychecks,
+    wileyOn:S.wileyOn,
+    wileyMonthly:S.wileyMonthly
+  },null,2)],{type:"application/json"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="mas-budget-backup.json";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},400);
+  toast("Backup downloaded.");
+});
+$("impBtn").addEventListener("click",function(){$("impFile").click()});
+$("impFile").addEventListener("change",function(){
+  var f=$("impFile").files&&$("impFile").files[0];
+  if(!f) return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var p=JSON.parse(String(reader.result||""));
+      if(!p||typeof p!=="object") throw new Error("bad");
+      S.categories=mergeCats(p.categories);
+      S.paychecks=Array.isArray(p.paychecks)?p.paychecks:[];
+      S.wileyOn=!!p.wileyOn;
+      S.wileyMonthly=isFinite(p.wileyMonthly)?Number(p.wileyMonthly):0;
+      save();
+      toast("Backup imported.");
+      render();
+    }catch(err){toast("That backup could not be read.")}
+    $("impFile").value="";
+  };
+  reader.readAsText(f);
+});
+$("resetBtn").addEventListener("click",function(){
+  if(!confirm("Reset all paychecks, categories, and settings?")) return;
+  S=seed();
+  save();
+  $("hoursIn").value="40";
+  $("dateIn").value=todayISO();
+  $("payIn").value="";
+  toast("Everything reset.");
+  render();
+});
+
+var tabBtns=document.querySelectorAll(".tabs button");
+for(var t=0;t<tabBtns.length;t++){
+  tabBtns[t].addEventListener("click",function(ev){
+    showPage(ev.currentTarget.getAttribute("data-p"));
+  });
+}
+
+load();
+$("dateIn").value=todayISO();
+$("hoursIn").value="40";
+render();
+
+if("serviceWorker" in navigator&&location.protocol==="https:"){
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+}
+})();
+</script>
+</body>
+</html>
