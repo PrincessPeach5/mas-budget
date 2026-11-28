@@ -43,8 +43,8 @@ button:active{transform:scale(.97)}
 .stat b{display:block;font-size:20px;font-weight:800}
 .stat span{font-size:11px;color:var(--mut)}
 .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:row;flex-wrap:nowrap;background:#140a24ee;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);border-top:1px solid #3b2566;z-index:5}
-.tabs button{background:none;color:var(--mut);font-size:11px;padding:6px 2px;border-radius:10px;width:auto;flex:1 1 0;min-width:0}
-.tabs button .e{display:block;font-size:22px}
+.tabs button{background:none;color:var(--mut);font-size:10px;padding:5px 0;border-radius:10px;width:auto;flex:1 1 0;min-width:0}
+.tabs button .e{display:block;font-size:20px;line-height:1.15}
 .tabs button.on{color:#fff;background:#2d1b4e}
 .page{display:none}.page.on{display:block}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%) translateY(-150%);background:#fff;color:#1e1033;padding:12px 18px;border-radius:16px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .35s;z-index:20;max-width:92vw;text-align:center}
@@ -103,6 +103,21 @@ button:active{transform:scale(.97)}
   <div class="card">
     <h2>All categories this week</h2>
     <div id="allCats"></div>
+  </div>
+</section>
+
+<section class="page" id="p-monthly">
+  <h1>📅 Monthly</h1>
+  <div class="sub" id="monthSub"></div>
+  <div class="card">
+    <h2>🎯 Monthly budget</h2>
+    <div class="sub">Pick a category to see this calendar month against its monthly cap. Caps are the weekly maxes spread over the month, which helps when you buy in bulk.</div>
+    <div class="pills" id="monthlyPills"></div>
+    <div id="monthlyBody"></div>
+  </div>
+  <div class="card">
+    <h2>All categories this month</h2>
+    <div id="allMonthCats"></div>
   </div>
 </section>
 
@@ -178,12 +193,17 @@ var WEEKLY_MAX = {
   "Other":35
 };
 var TOTAL_WEEKLY_MAX = CATEGORIES.reduce(function(s,c){ return s + WEEKLY_MAX[c]; }, 0);
+function cents(n){ return Math.round(n * 100) / 100; }
+var MONTHLY_MAX = {};
+CATEGORIES.forEach(function(c){ MONTHLY_MAX[c] = cents(WEEKLY_MAX[c] * 52 / 12); });
+var TOTAL_MONTHLY_MAX = cents(CATEGORIES.reduce(function(s,c){ return s + MONTHLY_MAX[c]; }, 0));
 var MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 var BACKUP_WARN_DAYS = 7;
 
 var S = { version:2, savedAt:null, lastBackupAt:null, entries:[] };
 var tab = "home";
 var weeklyCat = "Dining";
+var monthlyCat = "Groceries";
 var period = "Week";
 var filter = "All";
 var showCount = 25;
@@ -461,11 +481,12 @@ function setTab(id){
   confirmId = "";
   confirmAll = false;
   updateDeleteAllLabel();
-  ["home","categories","history","settings"].forEach(function(t){
+  ["home","monthly","categories","history","settings"].forEach(function(t){
     $("p-"+t).classList.toggle("on", t === id);
     var btn = document.querySelector('.tabs button[data-tab="'+t+'"]');
     if (btn) btn.classList.toggle("on", t === id);
   });
+  if (id === "monthly") renderMonthly();
   if (id === "categories") renderCategories();
   if (id === "history") renderHistory();
   if (id === "settings") renderSettings();
@@ -504,6 +525,7 @@ function saveEntry(){
   resetForm();
   persistNow();
   renderHome();
+  if (tab === "monthly") renderMonthly();
   if (tab === "history") renderHistory();
   if (tab === "categories") renderCategories();
 }
@@ -535,6 +557,7 @@ function deleteEntry(id){
   persistNow();
   showToast("Entry deleted.");
   renderHome();
+  if (tab === "monthly") renderMonthly();
   renderHistory();
 }
 
@@ -627,6 +650,65 @@ function renderHome(){
   rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(weekSpent)+'</b> <span class="sub">of '+money0(TOTAL_WEEKLY_MAX)+'</span></span></div>';
   rows += '<div class="splitline"><span class="sub">Left over after spending</span><b style="color:'+(weekLeft<0?"var(--red)":"var(--grn)")+'">'+money(weekLeft)+"</b></div>";
   $("allCats").innerHTML = rows;
+}
+
+
+function daysLeftInMonth(iso){
+  var d = parseISO(iso);
+  var last = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12);
+  return last.getDate() - d.getDate() + 1;
+}
+function renderMonthly(){
+  var r = rangeInfo();
+  var daysLeft = daysLeftInMonth(r.today);
+  var monthLabel = MONTH_NAMES[Number(r.monthKey.slice(5)) - 1] + " " + r.monthKey.slice(0, 4);
+  var monthTotals = totalsFor(function(d){ return d.slice(0,7) === r.monthKey; });
+  var monthSpent = sumObj(monthTotals);
+  var monthLeft = cents(TOTAL_MONTHLY_MAX - monthSpent);
+  $("monthSub").textContent = monthLabel + " · " + daysLeft + (daysLeft === 1 ? " day left" : " days left") + ", including today";
+
+  $("monthlyPills").innerHTML = pillsHtml(CATEGORIES, monthlyCat, "data-mcat");
+  var moSpent = monthTotals[monthlyCat] || 0;
+  var moMax = MONTHLY_MAX[monthlyCat] || 0;
+  var moLeft = cents(moMax - moSpent);
+  var moPct = moMax > 0 ? (moSpent / moMax) * 100 : 0;
+  var moState = moPct > 100 ? "Over the cap" : moPct >= 80 ? "Close to the cap" : "Under 80% of the cap";
+  var perDay = (moLeft > 0 && daysLeft > 0) ? cents(moLeft / daysLeft) : 0;
+  var now = parseISO(r.today);
+  var keys = [], labels = [], i, d;
+  for (i = 5; i >= 0; i--){
+    d = new Date(now.getFullYear(), now.getMonth() - i, 1, 12);
+    keys.push(d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0"));
+    labels.push(MONTH_NAMES[d.getMonth()]);
+  }
+  var histVals = keys.map(function(k){
+    return S.entries.filter(function(x){ return x.cat === monthlyCat && x.date.slice(0,7) === k; }).reduce(function(a,x){ return a+x.amount; }, 0);
+  });
+  var dayNote;
+  if (moLeft < 0){
+    dayNote = daysLeft + (daysLeft === 1 ? " day left" : " days left") + " in " + monthLabel + " · already over the cap";
+  } else {
+    dayNote = daysLeft + (daysLeft === 1 ? " day left" : " days left") + " in " + monthLabel + " · " + money(perDay) + " a day left";
+  }
+  $("monthlyBody").innerHTML =
+    '<div class="stats"><div class="stat"><b>'+money(moSpent)+'</b><span>spent this month</span></div><div class="stat"><b style="color:var(--gold)">'+money(moMax)+'</b><span>monthly cap</span></div><div class="stat"><b style="color:'+(moLeft<0?"var(--red)":"var(--grn)")+'">'+money(Math.abs(moLeft))+'</b><span>'+(moLeft<0?"over by":"left")+'</span></div><div class="stat"><b>'+money(perDay)+'</b><span>per day left</span></div></div>' +
+    trackHtml(moPct, barColor(moPct), true) +
+    '<div class="sub" style="margin-top:6px">'+Math.round(moPct)+"% used · "+moState+"</div>" +
+    '<div class="sub" style="margin-top:4px">'+escapeHtml(dayNote)+"</div>" +
+    '<div style="font-weight:800;margin:16px 0 6px">'+escapeHtml(monthlyCat)+", last 6 months</div>" +
+    miniBars(histVals, labels, moMax, function(v){ return barColor(moMax>0 ? (v/moMax)*100 : 0); }) +
+    '<div class="sub" style="margin-top:6px;font-size:12px">The dashed line is the monthly cap of '+money(moMax)+".</div>";
+
+  var rows = CATEGORIES.map(function(c){
+    var sp = monthTotals[c], mx = MONTHLY_MAX[c], left = cents(mx - sp), pct = mx>0 ? (sp/mx)*100 : 0;
+    var leftLine = left < 0
+      ? '<div class="over">Over by '+money(sp-mx)+"</div>"
+      : '<div class="sub" style="margin-top:4px">'+money(left)+" left</div>";
+    return '<div class="catrow"><div class="top"><span style="font-weight:700">'+escapeHtml(c)+'</span><span style="color:'+(sp>mx?"var(--red)":"inherit")+'"><b>'+money(sp)+'</b> <span class="sub">of '+money(mx)+'</span></span></div>'+trackHtml(pct, barColor(pct), false)+leftLine+"</div>";
+  }).join("");
+  rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(monthSpent)+'</b> <span class="sub">of '+money(TOTAL_MONTHLY_MAX)+'</span></span></div>';
+  rows += '<div class="splitline"><span class="sub">Left for the rest of the month</span><b style="color:'+(monthLeft<0?"var(--red)":"var(--grn)")+'">'+money(monthLeft)+"</b></div>";
+  $("allMonthCats").innerHTML = rows;
 }
 
 function renderCategories(){
@@ -722,10 +804,10 @@ function renderSettings(){
   backupNote();
   updateDeleteAllLabel();
   var lines = CATEGORIES.map(function(c){
-    return '<div class="splitline" style="margin-top:0;padding:4px 0;font-size:14px"><span>'+escapeHtml(c)+"</span><b>"+money0(WEEKLY_MAX[c])+"</b></div>";
+    return '<div class="splitline" style="margin-top:0;padding:4px 0;font-size:14px"><span>'+escapeHtml(c)+"</span><b>"+money0(WEEKLY_MAX[c])+" / "+money(MONTHLY_MAX[c])+"</b></div>";
   }).join("");
   $("aboutBody").innerHTML =
-    "Weekly paycheck "+money(WEEKLY_PAYCHECK)+", which is "+money(MONTHLY_INCOME)+" a month. Weekly maxes:" +
+    "Weekly paycheck "+money(WEEKLY_PAYCHECK)+", which is "+money(MONTHLY_INCOME)+" a month. Caps are weekly / monthly (weekly max × 52 ÷ 12):" +
     '<div style="margin-top:8px">'+lines+"</div>" +
     '<div class="sub" style="margin-top:12px;line-height:1.5">Rent and utilities are not tracked. Everything here is what you log on this phone.</div>';
 }
@@ -785,6 +867,7 @@ function applyImport(text){
     showToast("Imported " + String(list.length) + " entries.");
     renderHome();
     renderSettings();
+    if (tab === "monthly") renderMonthly();
     if (tab === "history") renderHistory();
     if (tab === "categories") renderCategories();
   }catch(e){
@@ -795,6 +878,7 @@ function applyImport(text){
 function bind(){
   $("tabs").innerHTML = [
     {id:"home", icon:"🏠", label:"Home"},
+    {id:"monthly", icon:"📅", label:"Monthly"},
     {id:"categories", icon:"📊", label:"Categories"},
     {id:"history", icon:"📒", label:"History"},
     {id:"settings", icon:"⚙️", label:"Settings"}
@@ -822,6 +906,12 @@ function bind(){
     if (!btn) return;
     weeklyCat = btn.getAttribute("data-wcat");
     renderHome();
+  });
+  $("monthlyPills").addEventListener("click", function(ev){
+    var btn = ev.target.closest("button[data-mcat]");
+    if (!btn) return;
+    monthlyCat = btn.getAttribute("data-mcat");
+    renderMonthly();
   });
   $("periodPills").addEventListener("click", function(ev){
     var btn = ev.target.closest("button[data-period]");
@@ -871,6 +961,7 @@ function bind(){
     persistNow();
     showToast("All entries deleted.");
     renderHome();
+    if (tab === "monthly") renderMonthly();
     renderSettings();
   });
   window.addEventListener("pagehide", function(){ persistNow(); });
