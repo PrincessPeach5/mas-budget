@@ -72,6 +72,20 @@ button:active{transform:scale(.97)}
 .over{font-size:12px;color:var(--red);margin-top:4px}
 #exportBox{width:100%;margin-top:10px;min-height:110px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .wrapany{overflow-wrap:anywhere;min-width:0}
+.editbar{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.editbar>div{flex:1 1 140px}
+.capcard{background:var(--card2);border-radius:16px;padding:12px;margin-top:10px}
+.capcard .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.capcard .nm{font-weight:800;font-size:16px;min-width:0}
+.capfields{display:flex;gap:8px}
+.capfields>div{flex:1 1 0;min-width:0}
+.capfields label{margin-top:0}
+input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:10px 12px;border-radius:12px}
+.linked{font-size:12px;color:var(--mut);margin-top:6px}
+.iconpills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.iconpills button{width:44px;height:44px;padding:0;border-radius:12px;font-size:22px;background:var(--card2);color:var(--txt);flex:0 0 auto}
+.iconpills button.on{background:var(--gold)}
+.orphan{opacity:.9}
 </style>
 </head>
 <body>
@@ -96,9 +110,13 @@ button:active{transform:scale(.97)}
   </div>
   <div class="card">
     <h2>🎯 Weekly budget</h2>
-    <div class="sub">Pick a category to see this week against its weekly max.</div>
+    <div class="sub">Pick a category to see this week against its weekly max. Tap Edit caps to change a max — the monthly cap updates with it.</div>
     <div class="pills" id="weeklyPills"></div>
     <div id="weeklyBody"></div>
+    <div class="editbar">
+      <div><button type="button" class="alt" id="editWeeklyBtn">✏️ Edit caps</button></div>
+    </div>
+    <div id="weeklyEditor" hidden></div>
   </div>
   <div class="card">
     <h2>All categories this week</h2>
@@ -111,9 +129,13 @@ button:active{transform:scale(.97)}
   <div class="sub" id="monthSub"></div>
   <div class="card">
     <h2>🎯 Monthly budget</h2>
-    <div class="sub">Pick a category to see this calendar month against its monthly cap. Caps are the weekly maxes spread over the month, which helps when you buy in bulk.</div>
+    <div class="sub">Pick a category to see this calendar month against its monthly cap. Caps stay in sync with the weekly maxes, which helps when you buy in bulk. Tap Edit caps to change a max.</div>
     <div class="pills" id="monthlyPills"></div>
     <div id="monthlyBody"></div>
+    <div class="editbar">
+      <div><button type="button" class="alt" id="editMonthlyBtn">✏️ Edit caps</button></div>
+    </div>
+    <div id="monthlyEditor" hidden></div>
   </div>
   <div class="card">
     <h2>All categories this month</h2>
@@ -136,10 +158,37 @@ button:active{transform:scale(.97)}
 
 <section class="page" id="p-settings">
   <h1>⚙️ Settings</h1>
-  <div class="sub">Backups and about.</div>
+  <div class="sub">Categories, backups, and about.</div>
+  <div class="card" id="catManage">
+    <h2>Categories &amp; caps</h2>
+    <div class="sub">Tap a weekly or monthly max to change it. The other one updates to match: monthly × 12 ÷ 52, or weekly × 52 ÷ 12, rounded to the cent. You can add a category or delete one. Deleting a category does not erase its purchases — they stay in History under that name.</div>
+    <div id="capList"></div>
+    <h2 style="margin-top:18px">Add a category</h2>
+    <label for="addName">Name</label>
+    <input id="addName" type="text" maxlength="40" placeholder="e.g. Pharmacy" autocomplete="off">
+    <label>Icon</label>
+    <div class="iconpills" id="addIconPills"></div>
+    <label for="addIcon">Or type an emoji</label>
+    <input id="addIcon" type="text" maxlength="8" placeholder="🏷️" autocomplete="off">
+    <div class="capfields" style="margin-top:10px">
+      <div>
+        <label for="addWeekly">Weekly max</label>
+        <input class="capin" id="addWeekly" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      </div>
+      <div>
+        <label for="addMonthly">Monthly cap</label>
+        <input class="capin" id="addMonthly" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      </div>
+    </div>
+    <div class="sub" id="addLinkNote" style="margin-top:6px">Enter a weekly or monthly amount — the other one fills in.</div>
+    <div style="margin-top:12px"><button type="button" id="addCatBtn">Add category</button></div>
+    <div class="rowbtns">
+      <div><button type="button" class="alt" id="resetCapsBtn">Reset caps to defaults</button></div>
+    </div>
+  </div>
   <div class="card">
     <h2>Backup</h2>
-    <div class="sub">Entries are saved on this phone, in this browser, and mirrored so an app update will not wipe them. Export a backup now and then, and save it to Files or email it to yourself. Importing replaces everything currently saved. Import also accepts a JSON or CSV backup from the Mas Budget page.</div>
+    <div class="sub">Entries are saved on this phone, in this browser, and mirrored so an app update will not wipe them. A JSON backup includes your categories and caps. Export a backup now and then, and save it to Files or email it to yourself. Importing a JSON backup replaces entries, categories, and caps. A CSV import updates entries only and leaves your caps alone. Import also accepts a JSON or CSV backup from the Mas Budget page.</div>
     <div id="backupStatus" class="backup-note"></div>
     <div class="rowbtns">
       <div><button type="button" class="alt" id="expJsonBtn">⬇️ Export JSON</button></div>
@@ -181,26 +230,62 @@ var IDB_STORE = "kv";
 var IDB_KEY = "state";
 var WEEKLY_PAYCHECK = 803.86;
 var MONTHLY_INCOME = (WEEKLY_PAYCHECK * 52) / 12;
-var CATEGORIES = ["Groceries","Dining","Gas","Shopping","Subscriptions","Entertainment","Bills/Utilities","Other"];
-var WEEKLY_MAX = {
-  "Groceries":40,
-  "Dining":60,
-  "Gas":55,
-  "Shopping":90,
-  "Subscriptions":20,
-  "Entertainment":20,
-  "Bills/Utilities":10,
-  "Other":35
-};
-var TOTAL_WEEKLY_MAX = CATEGORIES.reduce(function(s,c){ return s + WEEKLY_MAX[c]; }, 0);
-function cents(n){ return Math.round(n * 100) / 100; }
-var MONTHLY_MAX = {};
-CATEGORIES.forEach(function(c){ MONTHLY_MAX[c] = cents(WEEKLY_MAX[c] * 52 / 12); });
-var TOTAL_MONTHLY_MAX = cents(CATEGORIES.reduce(function(s,c){ return s + MONTHLY_MAX[c]; }, 0));
+var DEFAULT_CATS = [
+  { name:"Groceries", icon:"🛒", weeklyMax:40 },
+  { name:"Dining", icon:"🍽️", weeklyMax:60 },
+  { name:"Gas", icon:"⛽", weeklyMax:55 },
+  { name:"Shopping", icon:"🛍️", weeklyMax:90 },
+  { name:"Subscriptions", icon:"📱", weeklyMax:20 },
+  { name:"Entertainment", icon:"🎬", weeklyMax:20 },
+  { name:"Bills/Utilities", icon:"💡", weeklyMax:10 },
+  { name:"Other", icon:"📦", weeklyMax:35 }
+];
+var ICON_PRESETS = ["🛒","🍽️","⛽","🛍️","📱","🎬","💡","📦","🏷️","🏠","🚗","💊","☕","🎮","🎵","👕","🧾","🐶","🍕","✈️"];
 var MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 var BACKUP_WARN_DAYS = 7;
 
-var S = { version:2, savedAt:null, lastBackupAt:null, entries:[] };
+function cents(n){ return Math.round(Number(n) * 100) / 100; }
+function weeklyFromMonthly(m){ return cents(Number(m) * 12 / 52); }
+function monthlyFromWeekly(w){ return cents(Number(w) * 52 / 12); }
+function withCaps(c){
+  var name = String(c && c.name || "").trim();
+  var icon = String(c && c.icon || "🏷️").trim() || "🏷️";
+  var weekly, monthly;
+  var hasW = c && c.weeklyMax != null && Number.isFinite(Number(c.weeklyMax));
+  var hasM = c && c.monthlyMax != null && Number.isFinite(Number(c.monthlyMax));
+  if (hasW && hasM){
+    weekly = cents(Math.max(0, Number(c.weeklyMax)));
+    monthly = cents(Math.max(0, Number(c.monthlyMax)));
+  } else if (hasW){
+    weekly = cents(Math.max(0, Number(c.weeklyMax)));
+    monthly = monthlyFromWeekly(weekly);
+  } else if (hasM){
+    monthly = cents(Math.max(0, Number(c.monthlyMax)));
+    weekly = weeklyFromMonthly(monthly);
+  } else {
+    weekly = 0;
+    monthly = 0;
+  }
+  return { name:name, icon:icon, weeklyMax:weekly, monthlyMax:monthly };
+}
+function defaultCategories(){
+  return DEFAULT_CATS.map(function(c){ return withCaps(c); });
+}
+function parseCategories(raw){
+  if (!Array.isArray(raw) || !raw.length) return null;
+  var out = [], seen = {};
+  raw.forEach(function(c){
+    if (!c || typeof c !== "object") return;
+    var item = withCaps(c);
+    var key = item.name.toLowerCase();
+    if (!item.name || seen[key]) return;
+    seen[key] = true;
+    out.push(item);
+  });
+  return out.length ? out : null;
+}
+
+var S = { version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories() };
 var tab = "home";
 var weeklyCat = "Dining";
 var monthlyCat = "Groceries";
@@ -209,8 +294,14 @@ var filter = "All";
 var showCount = 25;
 var confirmId = "";
 var confirmAll = false;
+var confirmCat = "";
+var confirmReset = false;
 var editId = "";
 var toastTimer = 0;
+var editingWeekly = false;
+var editingMonthly = false;
+var addIcon = "🏷️";
+var addCapSource = "weekly";
 
 function $(id){ return document.getElementById(id); }
 function escapeHtml(s){
@@ -233,6 +324,13 @@ function moneyK(n){
 function parseAmt(s){
   var n = Number(String(s).replace(/[$,\s]/g,""));
   return Number.isFinite(n) ? n : 0;
+}
+function parseCap(s){
+  var t = String(s).replace(/[$,\s]/g,"");
+  if (t === "") return NaN;
+  if (!/^\d*\.?\d+$/.test(t) && !/^\d+\.$/.test(t)) return NaN;
+  var n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
 }
 function isoOf(d){
   return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
@@ -266,9 +364,44 @@ function barColor(pct){
   if (pct >= 80) return "#facc15";
   return "#4ade80";
 }
+
+function cats(){ return Array.isArray(S.categories) && S.categories.length ? S.categories : (S.categories = defaultCategories()); }
+function catNames(){ return cats().map(function(c){ return c.name; }); }
+function findCat(name){
+  var key = String(name||"").trim().toLowerCase();
+  return cats().find(function(c){ return c.name.toLowerCase() === key; }) || null;
+}
+function catIcon(name){
+  var c = findCat(name);
+  return c && c.icon ? c.icon : "";
+}
+function catLabel(name){
+  var icon = catIcon(name);
+  return (icon ? icon + " " : "") + name;
+}
+function weeklyMaxOf(name){ var c = findCat(name); return c ? c.weeklyMax : 0; }
+function monthlyMaxOf(name){ var c = findCat(name); return c ? c.monthlyMax : 0; }
+function totalWeeklyMax(){ return cents(cats().reduce(function(s,c){ return s + Number(c.weeklyMax||0); }, 0)); }
+function totalMonthlyMax(){ return cents(cats().reduce(function(s,c){ return s + Number(c.monthlyMax||0); }, 0)); }
+function firstCatName(){ return cats()[0] ? cats()[0].name : "Other"; }
+function ensureSelectedCats(){
+  if (!findCat(weeklyCat)) weeklyCat = firstCatName();
+  if (!findCat(monthlyCat)) monthlyCat = firstCatName();
+  if (filter !== "All" && !findCat(filter) && !S.entries.some(function(e){ return e.cat === filter; })) filter = "All";
+}
+function knownNames(){
+  var names = catNames();
+  S.entries.forEach(function(e){
+    if (e.cat && names.indexOf(e.cat) < 0) names.push(e.cat);
+  });
+  return names;
+}
 function normalizeCat(c){
-  var found = CATEGORIES.find(function(x){ return x.toLowerCase() === String(c||"").trim().toLowerCase(); });
-  return found || "Other";
+  var raw = String(c||"").trim();
+  if (!raw) return firstCatName();
+  var found = findCat(raw);
+  if (found) return found.name;
+  return raw;
 }
 function newId(){
   return "e-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,7);
@@ -281,8 +414,8 @@ function normalizeEntry(e, i){
     id: e.id ? String(e.id) : "i-" + String(i) + "-" + Date.now().toString(36),
     date: String(e.date),
     amount: Math.round(Number(e.amount) * 100) / 100,
-    desc: String(e.desc || e.description || "").trim() || normalizeCat(e.cat || e.category || "Other"),
-    cat: normalizeCat(e.cat || e.category || "Other")
+    desc: String(e.desc || e.description || "").trim() || normalizeCat(e.cat || e.category || firstCatName()),
+    cat: normalizeCat(e.cat || e.category || firstCatName())
   };
 }
 
@@ -321,7 +454,8 @@ function parseCSV(text){
 function makeEntry(date, amount, desc, cat, idx){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(amount > 0)) return null;
   var d = String(desc||"").trim();
-  return { id:"i-"+String(idx)+"-"+Date.now().toString(36), date:date, amount:Math.round(amount*100)/100, desc: d === "" ? normalizeCat(cat) : d, cat: normalizeCat(cat) };
+  var c = normalizeCat(cat);
+  return { id:"i-"+String(idx)+"-"+Date.now().toString(36), date:date, amount:Math.round(amount*100)/100, desc: d === "" ? c : d, cat: c };
 }
 function importEntries(text){
   var t = String(text||"").trim();
@@ -333,7 +467,7 @@ function importEntries(text){
     if (Array.isArray(list)){
       list.forEach(function(x,i){
         if (!x || typeof x !== "object") return;
-        var e = makeEntry(String(x.date||""), Number(x.amount), String(x.desc != null ? x.desc : (x.description||"")), String(x.cat != null ? x.cat : (x.category||"Other")), i);
+        var e = makeEntry(String(x.date||""), Number(x.amount), String(x.desc != null ? x.desc : (x.description||"")), String(x.cat != null ? x.cat : (x.category||"")), i);
         if (e) out.push(e);
       });
     }
@@ -342,10 +476,19 @@ function importEntries(text){
   var rows = parseCSV(t);
   rows.forEach(function(r,i){
     if (i === 0 && r[0] && String(r[0]).trim().toLowerCase() === "date") return;
-    var e = makeEntry((r[0]||"").trim(), parseAmt(r[1]||""), r[2]||"", r[3]||"Other", i);
+    var e = makeEntry((r[0]||"").trim(), parseAmt(r[1]||""), r[2]||"", r[3]||"", i);
     if (e) out.push(e);
   });
   return out;
+}
+function importCategoriesFrom(text){
+  var t = String(text||"").trim();
+  if (!(t.startsWith("{") || t.startsWith("["))) return null;
+  var parsed = JSON.parse(t);
+  if (Array.isArray(parsed)) return null;
+  if (parsed && Array.isArray(parsed.categories)) return parseCategories(parsed.categories);
+  if (parsed && parsed.state && Array.isArray(parsed.state.categories)) return parseCategories(parsed.state.categories);
+  return null;
 }
 
 function requestPersistentStorage(){
@@ -398,17 +541,28 @@ function parseStored(raw, source){
   if (Array.isArray(obj)) obj = { entries: obj };
   if (!obj || typeof obj !== "object") return null;
   if (!Array.isArray(obj.entries) && obj.state && typeof obj.state === "object" && Array.isArray(obj.state.entries)){
-    obj = obj.state;
+    obj = Object.assign({}, obj.state, {
+      lastBackupAt: obj.lastBackupAt || obj.state.lastBackupAt,
+      savedAt: obj.savedAt || obj.state.savedAt,
+      categories: obj.categories || obj.state.categories
+    });
   }
   if (!Array.isArray(obj.entries)) return null;
   var entries = [];
+  // Parse categories first so normalizeEntry can match canonical names without
+  // rewriting unknown historical labels to Other.
+  var categories = parseCategories(obj.categories);
+  var prevCats = S.categories;
+  if (categories) S.categories = categories;
   obj.entries.forEach(function(e,i){
     if (e && typeof e.amount === "number" && /^\d{4}-\d{2}-\d{2}$/.test(String(e.date||"")) && e.amount > 0){
       entries.push(normalizeEntry(e, i));
     }
   });
+  S.categories = prevCats;
   return {
     entries: entries,
+    categories: categories,
     lastBackupAt: obj.lastBackupAt || null,
     savedAt: obj.savedAt || null,
     source: source
@@ -440,9 +594,15 @@ function loadAll(){
   }).catch(function(){}).then(function(){
     var picked = pickState(cands);
     if (!picked){
-      return { version:2, savedAt:null, lastBackupAt:null, entries:[] };
+      return { version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories() };
     }
-    return { version:2, savedAt:picked.savedAt, lastBackupAt:picked.lastBackupAt, entries:picked.entries };
+    return {
+      version:2,
+      savedAt:picked.savedAt,
+      lastBackupAt:picked.lastBackupAt,
+      entries:picked.entries,
+      categories: picked.categories && picked.categories.length ? picked.categories : defaultCategories()
+    };
   });
 }
 
@@ -450,7 +610,14 @@ var saveInFlight = null;
 function persistNow(){
   S.version = 2;
   S.savedAt = new Date().toISOString();
-  var payload = { version:2, savedAt:S.savedAt, lastBackupAt:S.lastBackupAt || null, entries:S.entries };
+  if (!Array.isArray(S.categories) || !S.categories.length) S.categories = defaultCategories();
+  var payload = {
+    version:2,
+    savedAt:S.savedAt,
+    lastBackupAt:S.lastBackupAt || null,
+    entries:S.entries,
+    categories:S.categories
+  };
   var lsOk = false;
   try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); lsOk = true; }catch(e){}
   var p = idbSet(payload).then(function(){ return true; }).catch(function(){
@@ -480,16 +647,33 @@ function setTab(id){
   tab = id;
   confirmId = "";
   confirmAll = false;
+  confirmCat = "";
+  confirmReset = false;
   updateDeleteAllLabel();
+  updateResetCapsLabel();
   ["home","monthly","categories","history","settings"].forEach(function(t){
     $("p-"+t).classList.toggle("on", t === id);
     var btn = document.querySelector('.tabs button[data-tab="'+t+'"]');
     if (btn) btn.classList.toggle("on", t === id);
   });
+  if (id === "home") renderHome();
   if (id === "monthly") renderMonthly();
   if (id === "categories") renderCategories();
   if (id === "history") renderHistory();
   if (id === "settings") renderSettings();
+}
+
+function fillCatSelect(selected){
+  var sel = $("catIn");
+  var names = catNames();
+  if (selected && names.indexOf(selected) < 0) names = names.concat([selected]);
+  var current = selected || sel.value;
+  sel.innerHTML = names.map(function(c){
+    var icon = catIcon(c);
+    return "<option value=\""+escapeHtml(c)+"\">"+(icon ? escapeHtml(icon)+" " : "")+escapeHtml(c)+"</option>";
+  }).join("");
+  if (current && names.indexOf(current) >= 0) sel.value = current;
+  else sel.value = firstCatName();
 }
 
 function resetForm(){
@@ -500,6 +684,7 @@ function resetForm(){
   $("logTitle").textContent = "🧾 Log a purchase";
   $("saveBtn").textContent = "Log it! 🎉";
   $("cancelWrap").style.display = "none";
+  fillCatSelect();
   updateDateNice();
 }
 function updateDateNice(){
@@ -511,7 +696,7 @@ function saveEntry(){
   if (!(amount > 0)){ showToast("Enter the amount first."); return; }
   var dateIn = $("dateIn").value;
   var date = /^\d{4}-\d{2}-\d{2}$/.test(dateIn) ? dateIn : todayISO();
-  var cat = $("catIn").value;
+  var cat = normalizeCat($("catIn").value);
   var descRaw = $("descIn").value.trim();
   var desc = descRaw === "" ? cat : descRaw;
   var rounded = Math.round(amount * 100) / 100;
@@ -536,7 +721,8 @@ function startEdit(id){
   $("dateIn").value = e.date;
   $("amtIn").value = String(e.amount);
   $("descIn").value = e.desc;
-  $("catIn").value = CATEGORIES.indexOf(e.cat) >= 0 ? e.cat : "Other";
+  fillCatSelect(e.cat);
+  $("catIn").value = e.cat;
   $("logTitle").textContent = "✏️ Edit entry";
   $("saveBtn").textContent = "Save changes ✅";
   $("cancelWrap").style.display = "block";
@@ -561,6 +747,78 @@ function deleteEntry(id){
   renderHistory();
 }
 
+function setWeeklyCap(name, amount){
+  var c = findCat(name);
+  if (!c) return;
+  c.weeklyMax = cents(Math.max(0, amount));
+  c.monthlyMax = monthlyFromWeekly(c.weeklyMax);
+  persistNow();
+}
+function setMonthlyCap(name, amount){
+  var c = findCat(name);
+  if (!c) return;
+  c.monthlyMax = cents(Math.max(0, amount));
+  c.weeklyMax = weeklyFromMonthly(c.monthlyMax);
+  persistNow();
+}
+function resetCapsToDefaults(){
+  var map = {};
+  DEFAULT_CATS.forEach(function(c){ map[c.name] = c; });
+  var n = 0;
+  cats().forEach(function(c){
+    var d = map[c.name];
+    if (!d) return;
+    c.weeklyMax = cents(d.weeklyMax);
+    c.monthlyMax = monthlyFromWeekly(c.weeklyMax);
+    if (!c.icon) c.icon = d.icon;
+    n++;
+  });
+  persistNow();
+  return n;
+}
+
+function addCategory(name, icon, weekly, monthly, source){
+  var clean = String(name||"").trim().replace(/\s+/g," ");
+  if (!clean){ showToast("Enter a category name."); return false; }
+  if (clean.length > 40){ showToast("That name is too long."); return false; }
+  if (findCat(clean)){ showToast("That category already exists."); return false; }
+  var item;
+  if (source === "monthly" && monthly != null && Number.isFinite(monthly)){
+    item = withCaps({ name:clean, icon:icon, monthlyMax:Math.max(0, monthly) });
+  } else if (weekly != null && Number.isFinite(weekly)){
+    item = withCaps({ name:clean, icon:icon, weeklyMax:Math.max(0, weekly) });
+  } else if (monthly != null && Number.isFinite(monthly)){
+    item = withCaps({ name:clean, icon:icon, monthlyMax:Math.max(0, monthly) });
+  } else {
+    item = withCaps({ name:clean, icon:icon, weeklyMax:0 });
+  }
+  S.categories.push(item);
+  persistNow();
+  return item;
+}
+function deleteCategory(name){
+  if (cats().length <= 1){ showToast("Keep at least one category."); return false; }
+  var c = findCat(name);
+  if (!c) return false;
+  var kept = c.name;
+  var count = S.entries.filter(function(e){ return e.cat === kept; }).length;
+  S.categories = cats().filter(function(x){ return x.name !== kept; });
+  ensureSelectedCats();
+  if (editId){
+    var editing = S.entries.find(function(e){ return e.id === editId; });
+    fillCatSelect(editing ? editing.cat : "");
+  } else {
+    fillCatSelect();
+  }
+  persistNow();
+  if (count){
+    showToast("Deleted " + kept + ". " + count + (count===1?" purchase stays":" purchases stay") + " in History under that name.");
+  } else {
+    showToast("Deleted " + kept + ".");
+  }
+  return true;
+}
+
 function trackHtml(pct, color, tall){
   var w = Math.max(0, Math.min(100, pct));
   var bg = color ? ("background:"+color) : "";
@@ -581,7 +839,9 @@ function miniBars(values, labels, line, colorFor){
 }
 function pillsHtml(options, value, attr){
   return options.map(function(o){
-    return '<button type="button" class="'+(o===value?"on":"")+'" '+attr+'="'+escapeHtml(o)+'">'+escapeHtml(o)+'</button>';
+    var icon = catIcon(o);
+    var label = (icon ? icon + " " : "") + o;
+    return '<button type="button" class="'+(o===value?"on":"")+'" '+attr+'="'+escapeHtml(o)+'">'+escapeHtml(label)+'</button>';
   }).join("");
 }
 function heroHtml(leftLabel, leftVal, rightLabel, rightVal, rightNeg, barPct, foot){
@@ -598,17 +858,107 @@ function rangeInfo(){
 }
 function totalsFor(inRange){
   var t = {};
-  CATEGORIES.forEach(function(c){ t[c] = 0; });
+  cats().forEach(function(c){ t[c.name] = 0; });
   S.entries.forEach(function(e){
-    if (inRange(e.date) && t[e.cat] !== undefined) t[e.cat] += e.amount;
+    if (!inRange(e.date)) return;
+    if (t[e.cat] === undefined) t[e.cat] = 0;
+    t[e.cat] += e.amount;
   });
   return t;
 }
 function sumObj(o){
   return Object.keys(o).reduce(function(s,k){ return s+o[k]; }, 0);
 }
+function orphanNames(totals){
+  return Object.keys(totals).filter(function(n){ return !findCat(n) && totals[n] > 0; });
+}
+function orphanRows(totals){
+  return orphanNames(totals).map(function(n){
+    var sp = totals[n];
+    return '<div class="catrow orphan"><div class="top"><span style="font-weight:700">'+escapeHtml(n)+' <span class="sub">(removed)</span></span><span><b>'+money(sp)+'</b></span></div><div class="sub" style="margin-top:4px">Kept in History, no cap</div></div>';
+  }).join("");
+}
+
+function capEditorHtml(kind){
+  return cats().map(function(c){
+    var isWeekly = kind === "weekly";
+    var val = isWeekly ? c.weeklyMax : c.monthlyMax;
+    var linked = isWeekly
+      ? "Monthly cap becomes " + money(c.monthlyMax)
+      : "Weekly max becomes " + money(c.weeklyMax);
+    return '<div class="capcard"><div class="hd"><span class="nm">'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+'</span></div>' +
+      '<input class="capin" type="text" inputmode="decimal" data-cap="'+kind+'" data-cat="'+escapeHtml(c.name)+'" value="'+val.toFixed(2)+'" autocomplete="off">' +
+      '<div class="linked">'+escapeHtml(linked)+"</div></div>";
+  }).join("");
+}
+
+function updateLinkedPreview(el){
+  var kind = el.getAttribute("data-cap");
+  var raw = el.value.trim();
+  var box = el.parentNode && el.parentNode.querySelector(".linked");
+  var n = parseCap(raw);
+  if (!Number.isFinite(n) || n < 0) return;
+  n = cents(n);
+  if (kind === "weekly" && box) box.textContent = "Monthly cap becomes " + money(monthlyFromWeekly(n));
+  else if (kind === "monthly" && box) box.textContent = "Weekly max becomes " + money(weeklyFromMonthly(n));
+  else if (kind === "set-weekly"){
+    var other = el.closest(".capcard") && el.closest(".capcard").querySelector('input[data-cap="set-monthly"]');
+    if (other && document.activeElement !== other) other.value = monthlyFromWeekly(n).toFixed(2);
+  } else if (kind === "set-monthly"){
+    var otherW = el.closest(".capcard") && el.closest(".capcard").querySelector('input[data-cap="set-weekly"]');
+    if (otherW && document.activeElement !== otherW) otherW.value = weeklyFromMonthly(n).toFixed(2);
+  }
+}
+
+function findCapInput(kind, name){
+  var nodes = document.querySelectorAll("input[data-cap]");
+  var i, el;
+  for (i = 0; i < nodes.length; i++){
+    el = nodes[i];
+    if (el.getAttribute("data-cap") === kind && el.getAttribute("data-cat") === name) return el;
+  }
+  return null;
+}
+
+function commitCapInput(el, doRender){
+  var kind = el.getAttribute("data-cap");
+  var name = el.getAttribute("data-cat");
+  var c = findCat(name);
+  if (!c) return;
+  if (kind !== "weekly" && kind !== "monthly" && kind !== "set-weekly" && kind !== "set-monthly") return;
+  var raw = el.value.trim();
+  var isWeekly = kind === "weekly" || kind === "set-weekly";
+  if (raw === ""){
+    el.value = (isWeekly ? c.weeklyMax : c.monthlyMax).toFixed(2);
+    updateLinkedPreview(el);
+    return;
+  }
+  var n = parseCap(raw);
+  if (!Number.isFinite(n) || n < 0){
+    el.value = (isWeekly ? c.weeklyMax : c.monthlyMax).toFixed(2);
+    showToast("Enter a valid amount.");
+    return;
+  }
+  n = cents(n);
+  if (isWeekly) setWeeklyCap(name, n);
+  else setMonthlyCap(name, n);
+  var stored = findCat(name);
+  el.value = (isWeekly ? stored.weeklyMax : stored.monthlyMax).toFixed(2);
+  updateLinkedPreview(el);
+  refreshAfterCapChange(doRender === false ? "summaries" : "full");
+}
+
+function refreshAfterCapChange(mode){
+  var keep = mode === "summaries";
+  renderHome({ keepEditor: keep });
+  renderMonthly({ keepEditor: keep });
+  if (tab === "categories") renderCategories();
+  if (tab === "settings" && !keep) renderSettings();
+}
 
 function renderHome(){
+  ensureSelectedCats();
+  fillCatSelect($("catIn").value);
   var r = rangeInfo();
   var weekTotals = totalsFor(function(d){ return d >= r.wk0 && d <= r.wkEnd; });
   var weekSpent = sumObj(weekTotals);
@@ -622,12 +972,12 @@ function renderHome(){
     money0(weekSpent) + " spent from your " + money(WEEKLY_PAYCHECK) + " weekly paycheck · " + weekCount + (weekCount===1?" purchase":" purchases")
   );
 
-  $("weeklyPills").innerHTML = pillsHtml(CATEGORIES, weeklyCat, "data-wcat");
+  $("weeklyPills").innerHTML = pillsHtml(catNames(), weeklyCat, "data-wcat");
   var wkSpent = weekTotals[weeklyCat] || 0;
-  var wkMax = WEEKLY_MAX[weeklyCat] || 0;
+  var wkMax = weeklyMaxOf(weeklyCat);
   var wkLeft = wkMax - wkSpent;
-  var wkPct = wkMax > 0 ? (wkSpent / wkMax) * 100 : 0;
-  var wkState = wkPct > 100 ? "Over the max" : wkPct >= 80 ? "Close to the max" : "Under 80% of the max";
+  var wkPct = wkMax > 0 ? (wkSpent / wkMax) * 100 : (wkSpent > 0 ? 100 : 0);
+  var wkState = wkPct > 100 || (wkMax === 0 && wkSpent > 0) ? "Over the max" : wkPct >= 80 && wkMax > 0 ? "Close to the max" : "Under 80% of the max";
   var starts = [], i;
   for (i = 7; i >= 0; i--) starts.push(addDays(r.wk0, -7 * i));
   var histVals = starts.map(function(s){
@@ -639,19 +989,25 @@ function renderHome(){
     '<div class="stats"><div class="stat"><b>'+money(wkSpent)+'</b><span>spent this week</span></div><div class="stat"><b style="color:var(--gold)">'+money(wkMax)+'</b><span>weekly max</span></div><div class="stat"><b style="color:'+(wkLeft<0?"var(--red)":"var(--grn)")+'">'+money(Math.abs(wkLeft))+'</b><span>'+(wkLeft<0?"over by":"left")+'</span></div></div>' +
     trackHtml(wkPct, barColor(wkPct), true) +
     '<div class="sub" style="margin-top:6px">'+Math.round(wkPct)+"% used · "+wkState+"</div>" +
-    '<div style="font-weight:800;margin:16px 0 6px">'+escapeHtml(weeklyCat)+", last 8 weeks</div>" +
+    '<div style="font-weight:800;margin:16px 0 6px">'+escapeHtml(catLabel(weeklyCat))+", last 8 weeks</div>" +
     miniBars(histVals, histLabs, wkMax, function(v){ return barColor(wkMax>0 ? (v/wkMax)*100 : 0); }) +
-    '<div class="sub" style="margin-top:6px;font-size:12px">The dashed line is the weekly max of '+money0(wkMax)+".</div>";
+    '<div class="sub" style="margin-top:6px;font-size:12px">The dashed line is the weekly max of '+money(wkMax)+".</div>";
 
-  var rows = CATEGORIES.map(function(c){
-    var sp = weekTotals[c], mx = WEEKLY_MAX[c], pct = mx>0 ? (sp/mx)*100 : 0;
-    return '<div class="catrow"><div class="top"><span style="font-weight:700">'+escapeHtml(c)+'</span><span style="color:'+(sp>mx?"var(--red)":"inherit")+'"><b>'+money(sp)+'</b> <span class="sub">of '+money0(mx)+'</span></span></div>'+trackHtml(pct, barColor(pct), false)+(sp>mx?'<div class="over">Over by '+money(sp-mx)+"</div>":"")+"</div>";
+  $("editWeeklyBtn").textContent = editingWeekly ? "Done" : "✏️ Edit caps";
+  var keepW = arguments[0] && arguments[0].keepEditor && editingWeekly && !$("weeklyEditor").hidden;
+  $("weeklyEditor").hidden = !editingWeekly;
+  if (editingWeekly && !keepW) $("weeklyEditor").innerHTML = capEditorHtml("weekly") + '<div class="sub" style="margin-top:10px">A change here updates the monthly cap too. Add or delete categories in Settings.</div>';
+  if (!editingWeekly) $("weeklyEditor").innerHTML = "";
+
+  var rows = cats().map(function(c){
+    var sp = weekTotals[c.name] || 0, mx = c.weeklyMax, pct = mx>0 ? (sp/mx)*100 : (sp>0?100:0);
+    return '<div class="catrow"><div class="top"><span style="font-weight:700">'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+'</span><span style="color:'+(sp>mx?"var(--red)":"inherit")+'"><b>'+money(sp)+'</b> <span class="sub">of '+money(mx)+'</span></span></div>'+trackHtml(pct, barColor(pct), false)+(sp>mx?'<div class="over">Over by '+money(sp-mx)+"</div>":"")+"</div>";
   }).join("");
-  rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(weekSpent)+'</b> <span class="sub">of '+money0(TOTAL_WEEKLY_MAX)+'</span></span></div>';
+  rows += orphanRows(weekTotals);
+  rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(weekSpent)+'</b> <span class="sub">of '+money(totalWeeklyMax())+'</span></span></div>';
   rows += '<div class="splitline"><span class="sub">Left over after spending</span><b style="color:'+(weekLeft<0?"var(--red)":"var(--grn)")+'">'+money(weekLeft)+"</b></div>";
   $("allCats").innerHTML = rows;
 }
-
 
 function daysLeftInMonth(iso){
   var d = parseISO(iso);
@@ -659,20 +1015,21 @@ function daysLeftInMonth(iso){
   return last.getDate() - d.getDate() + 1;
 }
 function renderMonthly(){
+  ensureSelectedCats();
   var r = rangeInfo();
   var daysLeft = daysLeftInMonth(r.today);
   var monthLabel = MONTH_NAMES[Number(r.monthKey.slice(5)) - 1] + " " + r.monthKey.slice(0, 4);
   var monthTotals = totalsFor(function(d){ return d.slice(0,7) === r.monthKey; });
   var monthSpent = sumObj(monthTotals);
-  var monthLeft = cents(TOTAL_MONTHLY_MAX - monthSpent);
+  var monthLeft = cents(totalMonthlyMax() - monthSpent);
   $("monthSub").textContent = monthLabel + " · " + daysLeft + (daysLeft === 1 ? " day left" : " days left") + ", including today";
 
-  $("monthlyPills").innerHTML = pillsHtml(CATEGORIES, monthlyCat, "data-mcat");
+  $("monthlyPills").innerHTML = pillsHtml(catNames(), monthlyCat, "data-mcat");
   var moSpent = monthTotals[monthlyCat] || 0;
-  var moMax = MONTHLY_MAX[monthlyCat] || 0;
+  var moMax = monthlyMaxOf(monthlyCat);
   var moLeft = cents(moMax - moSpent);
-  var moPct = moMax > 0 ? (moSpent / moMax) * 100 : 0;
-  var moState = moPct > 100 ? "Over the cap" : moPct >= 80 ? "Close to the cap" : "Under 80% of the cap";
+  var moPct = moMax > 0 ? (moSpent / moMax) * 100 : (moSpent > 0 ? 100 : 0);
+  var moState = moPct > 100 || (moMax === 0 && moSpent > 0) ? "Over the cap" : moPct >= 80 && moMax > 0 ? "Close to the cap" : "Under 80% of the cap";
   var perDay = (moLeft > 0 && daysLeft > 0) ? cents(moLeft / daysLeft) : 0;
   var now = parseISO(r.today);
   var keys = [], labels = [], i, d;
@@ -695,23 +1052,36 @@ function renderMonthly(){
     trackHtml(moPct, barColor(moPct), true) +
     '<div class="sub" style="margin-top:6px">'+Math.round(moPct)+"% used · "+moState+"</div>" +
     '<div class="sub" style="margin-top:4px">'+escapeHtml(dayNote)+"</div>" +
-    '<div style="font-weight:800;margin:16px 0 6px">'+escapeHtml(monthlyCat)+", last 6 months</div>" +
+    '<div style="font-weight:800;margin:16px 0 6px">'+escapeHtml(catLabel(monthlyCat))+", last 6 months</div>" +
     miniBars(histVals, labels, moMax, function(v){ return barColor(moMax>0 ? (v/moMax)*100 : 0); }) +
     '<div class="sub" style="margin-top:6px;font-size:12px">The dashed line is the monthly cap of '+money(moMax)+".</div>";
 
-  var rows = CATEGORIES.map(function(c){
-    var sp = monthTotals[c], mx = MONTHLY_MAX[c], left = cents(mx - sp), pct = mx>0 ? (sp/mx)*100 : 0;
+  $("editMonthlyBtn").textContent = editingMonthly ? "Done" : "✏️ Edit caps";
+  var keepM = arguments[0] && arguments[0].keepEditor && editingMonthly && !$("monthlyEditor").hidden;
+  $("monthlyEditor").hidden = !editingMonthly;
+  if (editingMonthly && !keepM) $("monthlyEditor").innerHTML = capEditorHtml("monthly") + '<div class="sub" style="margin-top:10px">A change here updates the weekly max too. Add or delete categories in Settings.</div>';
+  if (!editingMonthly) $("monthlyEditor").innerHTML = "";
+
+  var rows = cats().map(function(c){
+    var sp = monthTotals[c.name] || 0, mx = c.monthlyMax, left = cents(mx - sp), pct = mx>0 ? (sp/mx)*100 : (sp>0?100:0);
     var leftLine = left < 0
       ? '<div class="over">Over by '+money(sp-mx)+"</div>"
       : '<div class="sub" style="margin-top:4px">'+money(left)+" left</div>";
-    return '<div class="catrow"><div class="top"><span style="font-weight:700">'+escapeHtml(c)+'</span><span style="color:'+(sp>mx?"var(--red)":"inherit")+'"><b>'+money(sp)+'</b> <span class="sub">of '+money(mx)+'</span></span></div>'+trackHtml(pct, barColor(pct), false)+leftLine+"</div>";
+    return '<div class="catrow"><div class="top"><span style="font-weight:700">'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+'</span><span style="color:'+(sp>mx?"var(--red)":"inherit")+'"><b>'+money(sp)+'</b> <span class="sub">of '+money(mx)+'</span></span></div>'+trackHtml(pct, barColor(pct), false)+leftLine+"</div>";
   }).join("");
-  rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(monthSpent)+'</b> <span class="sub">of '+money(TOTAL_MONTHLY_MAX)+'</span></span></div>';
+  rows += orphanRows(monthTotals);
+  rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(monthSpent)+'</b> <span class="sub">of '+money(totalMonthlyMax())+'</span></span></div>';
   rows += '<div class="splitline"><span class="sub">Left for the rest of the month</span><b style="color:'+(monthLeft<0?"var(--red)":"var(--grn)")+'">'+money(monthLeft)+"</b></div>";
   $("allMonthCats").innerHTML = rows;
 }
 
+function periodCapOf(c){
+  if (period === "Week") return c.weeklyMax;
+  if (period === "Month") return c.monthlyMax;
+  return cents(c.monthlyMax * 12);
+}
 function renderCategories(){
+  ensureSelectedCats();
   var r = rangeInfo();
   $("periodPills").innerHTML = pillsHtml(["Week","Month","12 months"], period, "data-period");
   var weekTotals = totalsFor(function(d){ return d >= r.wk0 && d <= r.wkEnd; });
@@ -726,15 +1096,22 @@ function renderCategories(){
     if (period === "Month") return e.date.slice(0,7) === r.monthKey;
     return e.date >= r.start12;
   }).length;
-  var sortedCats = CATEGORIES.slice().sort(function(a,b){ return periodTotals[b] - periodTotals[a]; });
-  var catRows = sortedCats.map(function(c){
-    var v = periodTotals[c];
-    var share = periodSpent > 0 ? (v/periodSpent)*100 : 0;
-    return '<div class="catrow"><div class="top"><span style="font-weight:700">'+escapeHtml(c)+'</span><span><b>'+money(v)+'</b> <span class="sub">'+Math.round(share)+'%</span></span></div>'+trackHtml(share,"",false)+"</div>";
+  var capTotal = period === "Week" ? totalWeeklyMax() : period === "Month" ? totalMonthlyMax() : cents(totalMonthlyMax() * 12);
+  var sortedActive = cats().slice().sort(function(a,b){ return (periodTotals[b.name]||0) - (periodTotals[a.name]||0); });
+  var catRows = sortedActive.map(function(c){
+    var v = periodTotals[c.name] || 0;
+    var mx = periodCapOf(c);
+    var left = cents(mx - v);
+    var pct = mx>0 ? (v/mx)*100 : (v>0?100:0);
+    var leftLine = left < 0
+      ? '<div class="over">Over by '+money(v-mx)+"</div>"
+      : '<div class="sub" style="margin-top:4px">'+money(left)+" left of "+money(mx)+"</div>";
+    return '<div class="catrow"><div class="top"><span style="font-weight:700">'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+'</span><span style="color:'+(v>mx?"var(--red)":"inherit")+'"><b>'+money(v)+'</b> <span class="sub">of '+money(mx)+'</span></span></div>'+trackHtml(pct, barColor(pct), false)+leftLine+"</div>";
   }).join("");
+  catRows += orphanRows(periodTotals);
   $("catTab").innerHTML =
     heroHtml(periodRange, money(periodSpent), "Left over", money0(periodIncome-periodSpent), periodIncome-periodSpent < 0, (periodSpent/periodIncome)*100, money0(periodSpent)+" of "+money0(periodIncome)+" income · "+periodCount+(periodCount===1?" purchase":" purchases")) +
-    '<div class="card"><h2>By category</h2>'+catRows+'<div class="sub" style="font-size:12px;margin-top:14px">No budget is set per period, only weekly maxes. Bars show each category\'s share of what you spent.</div></div>';
+    '<div class="card"><h2>By category</h2>'+catRows+'<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All caps</b><span><b>'+money(periodSpent)+'</b> <span class="sub">of '+money(capTotal)+'</span></span></div><div class="sub" style="font-size:12px;margin-top:14px">Bars show spending against your '+(period==="Week"?"weekly maxes":period==="Month"?"monthly caps":"yearly caps (monthly × 12)")+".</div></div>";
 }
 
 function renderHistory(){
@@ -770,13 +1147,14 @@ function renderHistory(){
   var sorted = S.entries.slice().sort(function(a,b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   var filtered = sorted.filter(function(e){ return filter === "All" || e.cat === filter; });
   var list = filtered.slice(0, showCount).map(function(e){
-    return '<div class="entry"><div class="top"><b class="wrapany" style="font-size:16px">'+escapeHtml(e.desc)+'</b><span class="amt">'+money(e.amount)+'</span></div><div class="meta">'+escapeHtml(niceDate(e.date))+" · "+escapeHtml(e.cat)+'</div><div class="acts"><button type="button" class="alt sm" data-act="edit" data-id="'+escapeHtml(e.id)+'">Edit</button><button type="button" class="danger sm" data-act="del" data-id="'+escapeHtml(e.id)+'">'+(confirmId===e.id?"Tap again to delete":"Delete")+"</button></div></div>";
+    var removed = !findCat(e.cat);
+    return '<div class="entry"><div class="top"><b class="wrapany" style="font-size:16px">'+escapeHtml(e.desc)+'</b><span class="amt">'+money(e.amount)+'</span></div><div class="meta">'+escapeHtml(niceDate(e.date))+" · "+escapeHtml(e.cat)+(removed?" (removed)":"")+'</div><div class="acts"><button type="button" class="alt sm" data-act="edit" data-id="'+escapeHtml(e.id)+'">Edit</button><button type="button" class="danger sm" data-act="del" data-id="'+escapeHtml(e.id)+'">'+(confirmId===e.id?"Tap again to delete":"Delete")+"</button></div></div>";
   }).join("");
   var more = filtered.length > showCount ? '<div style="margin-top:6px"><button type="button" class="alt" id="showMoreBtn">Show more</button></div>' : "";
   $("histTab").innerHTML =
     '<div class="card"><h2>Monthly spending vs income</h2>'+miniBars(vals, labels, MONTHLY_INCOME, function(){ return "#facc15"; })+'<div class="sub" style="font-size:12px;margin-top:6px">The dashed line is monthly income of '+money0(MONTHLY_INCOME)+'.</div></div>' +
     '<div class="card"><h2>Top merchants, last 12 months</h2>'+merchHtml+"</div>" +
-    '<div class="card"><h2>Transactions</h2><div class="pills" id="filterPills">'+pillsHtml(["All"].concat(CATEGORIES), filter, "data-filter")+'</div><div class="sub" style="margin:10px 0">'+filtered.length+" "+(filtered.length===1?"entry":"entries")+"</div>"+list+more+"</div>";
+    '<div class="card"><h2>Transactions</h2><div class="pills" id="filterPills">'+pillsHtml(["All"].concat(knownNames()), filter, "data-filter")+'</div><div class="sub" style="margin:10px 0">'+filtered.length+" "+(filtered.length===1?"entry":"entries")+"</div>"+list+more+"</div>";
 }
 
 function backupNote(){
@@ -800,16 +1178,36 @@ function updateDeleteAllLabel(){
   var btn = $("deleteAllBtn");
   if (btn) btn.textContent = confirmAll ? "Tap again to delete all" : "Delete all entries";
 }
+function updateResetCapsLabel(){
+  var btn = $("resetCapsBtn");
+  if (btn) btn.textContent = confirmReset ? "Tap again to reset caps" : "Reset caps to defaults";
+}
+function renderCapList(){
+  $("capList").innerHTML = cats().map(function(c){
+    return '<div class="capcard"><div class="hd"><span class="nm">'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+'</span>' +
+      '<button type="button" class="danger sm" data-delcat="'+escapeHtml(c.name)+'">'+(confirmCat===c.name?"Tap again to delete":"Delete")+"</button></div>" +
+      '<div class="capfields"><div><label>Weekly max</label><input class="capin" type="text" inputmode="decimal" data-cap="set-weekly" data-cat="'+escapeHtml(c.name)+'" value="'+c.weeklyMax.toFixed(2)+'" autocomplete="off"></div>' +
+      '<div><label>Monthly cap</label><input class="capin" type="text" inputmode="decimal" data-cap="set-monthly" data-cat="'+escapeHtml(c.name)+'" value="'+c.monthlyMax.toFixed(2)+'" autocomplete="off"></div></div></div>';
+  }).join("");
+}
+function renderAddIcons(){
+  $("addIconPills").innerHTML = ICON_PRESETS.map(function(icon){
+    return '<button type="button" class="'+(icon===addIcon?"on":"")+'" data-icon="'+escapeHtml(icon)+'">'+escapeHtml(icon)+"</button>";
+  }).join("");
+}
 function renderSettings(){
   backupNote();
   updateDeleteAllLabel();
-  var lines = CATEGORIES.map(function(c){
-    return '<div class="splitline" style="margin-top:0;padding:4px 0;font-size:14px"><span>'+escapeHtml(c)+"</span><b>"+money0(WEEKLY_MAX[c])+" / "+money(MONTHLY_MAX[c])+"</b></div>";
+  updateResetCapsLabel();
+  renderCapList();
+  renderAddIcons();
+  var lines = cats().map(function(c){
+    return '<div class="splitline" style="margin-top:0;padding:4px 0;font-size:14px"><span>'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+"</span><b>"+money(c.weeklyMax)+" / "+money(c.monthlyMax)+"</b></div>";
   }).join("");
   $("aboutBody").innerHTML =
-    "Weekly paycheck "+money(WEEKLY_PAYCHECK)+", which is "+money(MONTHLY_INCOME)+" a month. Caps are weekly / monthly (weekly max × 52 ÷ 12):" +
+    "Weekly paycheck "+money(WEEKLY_PAYCHECK)+", which is "+money(MONTHLY_INCOME)+" a month. Caps are weekly / monthly and stay linked when you edit them:" +
     '<div style="margin-top:8px">'+lines+"</div>" +
-    '<div class="sub" style="margin-top:12px;line-height:1.5">Rent and utilities are not tracked. Everything here is what you log on this phone.</div>';
+    '<div class="sub" style="margin-top:12px;line-height:1.5">Rent is not a default category. Everything here is what you log on this phone.</div>';
 }
 
 function markBackupDone(){
@@ -837,7 +1235,7 @@ function sortedEntries(){
   return S.entries.slice().sort(function(a,b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
 }
 function doExportJSON(){
-  var blob = JSON.stringify({ app:"Mas Budget", version:2, exported:new Date().toISOString(), lastBackupAt:new Date().toISOString(), entries:S.entries }, null, 2);
+  var blob = JSON.stringify({ app:"Mas Budget", version:2, exported:new Date().toISOString(), lastBackupAt:new Date().toISOString(), entries:S.entries, categories:S.categories }, null, 2);
   var box = $("exportBox");
   box.hidden = false;
   box.value = blob;
@@ -859,12 +1257,19 @@ function doExportCSV(){
 function applyImport(text){
   try{
     var list = importEntries(text);
-    if (list.length === 0){ showToast("No entries found in that backup."); return; }
-    S.entries = list;
+    var importedCats = null;
+    try{ importedCats = importCategoriesFrom(text); }catch(err){ importedCats = null; }
+    if (list.length === 0 && !importedCats){ showToast("No entries found in that backup."); return; }
+    if (list.length) S.entries = list;
+    if (importedCats) S.categories = importedCats;
+    ensureSelectedCats();
     S.lastBackupAt = new Date().toISOString();
     persistNow();
     $("importBox").value = "";
-    showToast("Imported " + String(list.length) + " entries.");
+    var msg = list.length ? ("Imported " + String(list.length) + " entries") : "Imported categories and caps";
+    if (importedCats && list.length) msg += ", plus categories and caps";
+    showToast(msg + ".");
+    fillCatSelect();
     renderHome();
     renderSettings();
     if (tab === "monthly") renderMonthly();
@@ -873,6 +1278,57 @@ function applyImport(text){
   }catch(e){
     showToast("That backup could not be read.");
   }
+}
+
+function updateAddLinkNote(){
+  var wRaw = $("addWeekly").value.trim();
+  var mRaw = $("addMonthly").value.trim();
+  var note = $("addLinkNote");
+  if (addCapSource === "weekly" && wRaw !== ""){
+    var w = parseCap(wRaw);
+    if (Number.isFinite(w) && w >= 0){
+      var m = monthlyFromWeekly(cents(w));
+      if (document.activeElement !== $("addMonthly")) $("addMonthly").value = m.toFixed(2);
+      note.textContent = "Monthly cap will be " + money(m) + ".";
+      return;
+    }
+  }
+  if (addCapSource === "monthly" && mRaw !== ""){
+    var mo = parseCap(mRaw);
+    if (Number.isFinite(mo) && mo >= 0){
+      var we = weeklyFromMonthly(cents(mo));
+      if (document.activeElement !== $("addWeekly")) $("addWeekly").value = we.toFixed(2);
+      note.textContent = "Weekly max will be " + money(we) + ".";
+      return;
+    }
+  }
+  note.textContent = "Enter a weekly or monthly amount — the other one fills in.";
+}
+
+function submitNewCategory(){
+  var name = $("addName").value;
+  var icon = ($("addIcon").value.trim() || addIcon || "🏷️");
+  var wRaw = $("addWeekly").value.trim();
+  var mRaw = $("addMonthly").value.trim();
+  var weekly = wRaw === "" ? null : parseCap(wRaw);
+  var monthly = mRaw === "" ? null : parseCap(mRaw);
+  if (weekly != null && (!Number.isFinite(weekly) || weekly < 0)){ showToast("Enter a valid weekly max."); return; }
+  if (monthly != null && (!Number.isFinite(monthly) || monthly < 0)){ showToast("Enter a valid monthly cap."); return; }
+  var item = addCategory(name, icon, weekly, monthly, addCapSource);
+  if (!item) return;
+  $("addName").value = "";
+  $("addWeekly").value = "";
+  $("addMonthly").value = "";
+  addIcon = "🏷️";
+  $("addIcon").value = "";
+  addCapSource = "weekly";
+  updateAddLinkNote();
+  showToast("Added " + item.name + ".");
+  fillCatSelect();
+  renderHome();
+  renderMonthly();
+  if (tab === "categories") renderCategories();
+  renderSettings();
 }
 
 function bind(){
@@ -889,9 +1345,7 @@ function bind(){
     var btn = ev.target.closest("button[data-tab]");
     if (btn) setTab(btn.getAttribute("data-tab"));
   });
-  var sel = $("catIn");
-  sel.innerHTML = CATEGORIES.map(function(c){ return "<option value=\""+escapeHtml(c)+"\">"+escapeHtml(c)+"</option>"; }).join("");
-  sel.value = "Dining";
+  fillCatSelect("Dining");
   $("dateIn").value = todayISO();
   updateDateNice();
   $("dateIn").addEventListener("input", updateDateNice);
@@ -918,6 +1372,80 @@ function bind(){
     if (!btn) return;
     period = btn.getAttribute("data-period");
     renderCategories();
+  });
+  function bindToggle(id, fn){
+    $(id).addEventListener("pointerdown", function(ev){
+      ev.preventDefault();
+      var el = document.activeElement;
+      if (el && el.getAttribute && el.getAttribute("data-cap") && el.getAttribute("data-cat")) commitCapInput(el, false);
+      fn();
+    });
+  }
+  bindToggle("editWeeklyBtn", function(){ editingWeekly = !editingWeekly; renderHome(); });
+  bindToggle("editMonthlyBtn", function(){ editingMonthly = !editingMonthly; renderMonthly(); });
+  document.addEventListener("input", function(ev){
+    var el = ev.target;
+    if (el.id === "addIcon"){
+      var v = el.value.trim();
+      if (v) addIcon = v;
+      renderAddIcons();
+      return;
+    }
+    if (el.id === "addWeekly"){ addCapSource = "weekly"; updateAddLinkNote(); return; }
+    if (el.id === "addMonthly"){ addCapSource = "monthly"; updateAddLinkNote(); return; }
+    if (el.getAttribute && el.getAttribute("data-cap")) updateLinkedPreview(el);
+  });
+  document.addEventListener("focusout", function(ev){
+    var el = ev.target;
+    if (!(el && el.getAttribute && el.getAttribute("data-cap") && el.getAttribute("data-cat"))) return;
+    commitCapInput(el, false);
+  });
+  document.addEventListener("keydown", function(ev){
+    var el = ev.target;
+    if (ev.key === "Enter" && el && el.getAttribute && el.getAttribute("data-cap") && el.getAttribute("data-cat")){
+      ev.preventDefault();
+      el.blur();
+    }
+  });
+  $("capList").addEventListener("click", function(ev){
+    var btn = ev.target.closest("button[data-delcat]");
+    if (!btn) return;
+    var name = btn.getAttribute("data-delcat");
+    if (confirmCat !== name){
+      confirmCat = name;
+      renderCapList();
+      return;
+    }
+    confirmCat = "";
+    deleteCategory(name);
+    renderHome();
+    renderMonthly();
+    if (tab === "categories") renderCategories();
+    if (tab === "history") renderHistory();
+    renderSettings();
+  });
+  $("addIconPills").addEventListener("click", function(ev){
+    var btn = ev.target.closest("button[data-icon]");
+    if (!btn) return;
+    addIcon = btn.getAttribute("data-icon");
+    $("addIcon").value = addIcon;
+    renderAddIcons();
+  });
+  $("addCatBtn").addEventListener("click", submitNewCategory);
+  $("addName").addEventListener("keydown", function(ev){ if (ev.key === "Enter"){ ev.preventDefault(); submitNewCategory(); } });
+  $("resetCapsBtn").addEventListener("click", function(){
+    if (!confirmReset){
+      confirmReset = true;
+      updateResetCapsLabel();
+      return;
+    }
+    confirmReset = false;
+    var n = resetCapsToDefaults();
+    showToast(n ? "Caps reset to the original weekly and monthly maxes." : "No default categories left to reset.");
+    renderHome();
+    renderMonthly();
+    if (tab === "categories") renderCategories();
+    renderSettings();
   });
   $("histTab").addEventListener("click", function(ev){
     var fbtn = ev.target.closest("button[data-filter]");
@@ -976,21 +1504,24 @@ function registerSW(){
   }catch(e){}
 }
 
+function applyLoadedState(state){
+  S = state;
+  if (!Array.isArray(S.entries)) S.entries = [];
+  if (!Array.isArray(S.categories) || !S.categories.length) S.categories = defaultCategories();
+  ensureSelectedCats();
+  // Write through to the stable key + IndexedDB so future updates keep this data.
+  // Legacy keys are never removed.
+  persistNow();
+  fillCatSelect();
+  renderHome();
+  renderSettings();
+}
+
 function boot(){
   requestPersistentStorage();
   bind();
-  loadAll().then(function(state){
-    S = state;
-    if (!Array.isArray(S.entries)) S.entries = [];
-    // Write through to the stable key + IndexedDB so future updates keep this data.
-    // Legacy keys are never removed.
-    persistNow();
-    renderHome();
-    renderSettings();
-  }).catch(function(){
-    S = { version:2, savedAt:null, lastBackupAt:null, entries:[] };
-    renderHome();
-    renderSettings();
+  loadAll().then(applyLoadedState).catch(function(){
+    applyLoadedState({ version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories() });
   });
   registerSW();
 }
