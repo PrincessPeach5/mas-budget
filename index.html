@@ -86,6 +86,11 @@ input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:1
 .iconpills button{width:44px;height:44px;padding:0;border-radius:12px;font-size:22px;background:var(--card2);color:var(--txt);flex:0 0 auto}
 .iconpills button.on{background:var(--gold)}
 .orphan{opacity:.9}
+.nb-val{font-size:34px;font-weight:900;line-height:1.1;margin-top:2px}
+.nb-val.pos{color:var(--grn)}
+.nb-val.neg{color:#fecaca}
+.hero .splitline{margin-top:8px;color:#fff}
+.hero .splitline span{color:#e9d5ff}
 </style>
 </head>
 <body>
@@ -127,6 +132,7 @@ input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:1
 <section class="page" id="p-monthly">
   <h1>📅 Monthly</h1>
   <div class="sub" id="monthSub"></div>
+  <div id="monthHero"></div>
   <div class="card">
     <h2>🎯 Monthly budget</h2>
     <div class="sub">Pick a category to see this calendar month against its monthly cap. Caps stay in sync with the weekly maxes, which helps when you buy in bulk. Tap Edit caps to change a max.</div>
@@ -1071,6 +1077,47 @@ function renderHome(){
   $("allCats").innerHTML = rows;
 }
 
+function liveTotalMonthlyMax(){
+  var map = {};
+  cats().forEach(function(c){ map[c.name] = Number(c.monthlyMax||0); });
+  if (editingMonthly && $("monthlyEditor") && !$("monthlyEditor").hidden){
+    var nodes = $("monthlyEditor").querySelectorAll("input[data-cap][data-cat]");
+    var i, el, n, kind, name, cat;
+    for (i = 0; i < nodes.length; i++){
+      el = nodes[i];
+      n = parseCap(el.value);
+      if (!Number.isFinite(n) || n < 0) continue;
+      kind = el.getAttribute("data-cap");
+      name = el.getAttribute("data-cat");
+      if (!name || map[name] === undefined) continue;
+      if (kind === "monthly") map[name] = cents(n);
+      else if (kind === "weekly"){
+        cat = findCat(name);
+        if (cat && cents(n) === cents(cat.weeklyMax)) continue;
+        map[name] = monthlyFromWeekly(cents(n));
+      }
+    }
+  }
+  var tot = 0;
+  Object.keys(map).forEach(function(k){ tot += map[k]; });
+  return cents(tot);
+}
+function renderMonthHero(monthSpent, monthLabel, daysLeft){
+  var el = $("monthHero");
+  if (!el) return;
+  var pay = monthlyIncome();
+  var maxes = liveTotalMonthlyMax();
+  var notB = cents(pay - maxes);
+  var dayLine = daysLeft + (daysLeft === 1 ? " day left" : " days left") + ", including today";
+  el.innerHTML =
+    '<div class="card hero">' +
+      '<div class="lvl">Not budgeted</div>' +
+      '<div class="nb-val '+(notB<0?"neg":"pos")+'">'+money(notB)+"</div>" +
+      '<div class="splitline"><span>Monthly pay</span><b>'+money(pay)+"</b></div>" +
+      '<div class="splitline"><span>All category maxes</span><b>'+money(maxes)+"</b></div>" +
+      '<div style="color:#fff;margin-top:12px;font-size:13px">Spent this month '+money(monthSpent)+" of "+money(maxes)+" · "+escapeHtml(dayLine)+"</div>" +
+    "</div>";
+}
 function daysLeftInMonth(iso){
   var d = parseISO(iso);
   var last = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12);
@@ -1084,7 +1131,8 @@ function renderMonthly(){
   var monthTotals = totalsFor(function(d){ return d.slice(0,7) === r.monthKey; });
   var monthSpent = sumObj(monthTotals);
   var monthLeft = cents(totalMonthlyMax() - monthSpent);
-  $("monthSub").textContent = monthLabel + " · " + daysLeft + (daysLeft === 1 ? " day left" : " days left") + ", including today";
+  $("monthSub").textContent = monthLabel;
+  renderMonthHero(monthSpent, monthLabel, daysLeft);
 
   $("monthlyPills").innerHTML = pillsHtml(catNames(), monthlyCat, "data-mcat");
   var moSpent = monthTotals[monthlyCat] || 0;
@@ -1471,7 +1519,16 @@ function bind(){
       updateIncomeNote();
       return;
     }
-    if (el.getAttribute && el.getAttribute("data-cap")) updateLinkedPreview(el);
+    if (el.getAttribute && el.getAttribute("data-cap")){
+      updateLinkedPreview(el);
+      if (tab === "monthly"){
+        var r = rangeInfo();
+        var spent = sumObj(totalsFor(function(d){ return d.slice(0,7) === r.monthKey; }));
+        var daysLeft = daysLeftInMonth(r.today);
+        var monthLabel = MONTH_NAMES[Number(r.monthKey.slice(5)) - 1] + " " + r.monthKey.slice(0, 4);
+        renderMonthHero(spent, monthLabel, daysLeft);
+      }
+    }
   });
   document.addEventListener("focusout", function(ev){
     var el = ev.target;
