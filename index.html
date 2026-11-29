@@ -1102,20 +1102,18 @@ function liveTotalMonthlyMax(){
   Object.keys(map).forEach(function(k){ tot += map[k]; });
   return cents(tot);
 }
-function renderMonthHero(monthSpent, monthLabel, daysLeft){
+function renderMonthHero(){
   var el = $("monthHero");
   if (!el) return;
   var pay = monthlyIncome();
   var maxes = liveTotalMonthlyMax();
   var notB = cents(pay - maxes);
-  var dayLine = daysLeft + (daysLeft === 1 ? " day left" : " days left") + ", including today";
   el.innerHTML =
     '<div class="card hero">' +
       '<div class="lvl">Not budgeted</div>' +
       '<div class="nb-val '+(notB<0?"neg":"pos")+'">'+money(notB)+"</div>" +
       '<div class="splitline"><span>Monthly pay</span><b>'+money(pay)+"</b></div>" +
       '<div class="splitline"><span>All category maxes</span><b>'+money(maxes)+"</b></div>" +
-      '<div style="color:#fff;margin-top:12px;font-size:13px">Spent this month '+money(monthSpent)+" of "+money(maxes)+" · "+escapeHtml(dayLine)+"</div>" +
     "</div>";
 }
 function daysLeftInMonth(iso){
@@ -1132,7 +1130,7 @@ function renderMonthly(){
   var monthSpent = sumObj(monthTotals);
   var monthLeft = cents(totalMonthlyMax() - monthSpent);
   $("monthSub").textContent = monthLabel;
-  renderMonthHero(monthSpent, monthLabel, daysLeft);
+  renderMonthHero();
 
   $("monthlyPills").innerHTML = pillsHtml(catNames(), monthlyCat, "data-mcat");
   var moSpent = monthTotals[monthlyCat] || 0;
@@ -1521,13 +1519,7 @@ function bind(){
     }
     if (el.getAttribute && el.getAttribute("data-cap")){
       updateLinkedPreview(el);
-      if (tab === "monthly"){
-        var r = rangeInfo();
-        var spent = sumObj(totalsFor(function(d){ return d.slice(0,7) === r.monthKey; }));
-        var daysLeft = daysLeftInMonth(r.today);
-        var monthLabel = MONTH_NAMES[Number(r.monthKey.slice(5)) - 1] + " " + r.monthKey.slice(0, 4);
-        renderMonthHero(spent, monthLabel, daysLeft);
-      }
+      if (tab === "monthly") renderMonthHero();
     }
   });
   document.addEventListener("focusout", function(ev){
