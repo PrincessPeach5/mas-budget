@@ -86,6 +86,20 @@ input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:1
 .iconpills button{width:44px;height:44px;padding:0;border-radius:12px;font-size:22px;background:var(--card2);color:var(--txt);flex:0 0 auto}
 .iconpills button.on{background:var(--gold)}
 .orphan{opacity:.9}
+.assign-wrap{position:sticky;top:calc(env(safe-area-inset-top) + 6px);z-index:4;margin:10px 0 6px}
+.assign-card{background:linear-gradient(135deg,#5b21b6,#2d1b4e);border:1px solid #7c3aed;border-radius:18px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+.assign-card h3{margin:0 0 8px;font-size:12px;letter-spacing:.4px;text-transform:uppercase;color:var(--lvl)}
+.assign-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:4px;font-size:15px}
+.assign-row span{color:var(--mut)}
+.assign-row b{font-weight:800}
+.assign-left{font-size:20px;font-weight:900}
+.assign-left.pos{color:var(--grn)}
+.assign-left.neg{color:var(--red)}
+.assign-delta{margin-top:8px;font-weight:800;font-size:15px}
+.assign-delta.pos{color:var(--grn)}
+.assign-delta.neg{color:var(--red)}
+.assign-delta.zero{color:var(--mut);font-weight:700}
+.assign-week{margin-top:6px;font-size:12px;color:var(--mut);line-height:1.4}
 </style>
 </head>
 <body>
@@ -116,6 +130,7 @@ input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:1
     <div class="editbar">
       <div><button type="button" class="alt" id="editWeeklyBtn">✏️ Edit caps</button></div>
     </div>
+    <div class="assign-wrap" id="homeAssign" hidden></div>
     <div id="weeklyEditor" hidden></div>
   </div>
   <div class="card">
@@ -135,6 +150,7 @@ input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:1
     <div class="editbar">
       <div><button type="button" class="alt" id="editMonthlyBtn">✏️ Edit caps</button></div>
     </div>
+    <div class="assign-wrap" id="monthAssign" hidden></div>
     <div id="monthlyEditor" hidden></div>
   </div>
   <div class="card">
@@ -162,6 +178,10 @@ input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:1
   <div class="card" id="catManage">
     <h2>Categories &amp; caps</h2>
     <div class="sub">Tap a weekly or monthly max to change it. The other one updates to match: monthly × 12 ÷ 52, or weekly × 52 ÷ 12, rounded to the cent. You can add a category or delete one. Deleting a category does not erase its purchases — they stay in History under that name.</div>
+    <label for="incomeIn">Weekly income</label>
+    <input class="capin" id="incomeIn" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+    <div class="sub" id="incomeMonthlyNote" style="margin-top:6px"></div>
+    <div class="assign-wrap" id="settingsAssign"></div>
     <div id="capList"></div>
     <h2 style="margin-top:18px">Add a category</h2>
     <label for="addName">Name</label>
@@ -188,7 +208,7 @@ input.capin{width:100%;font-size:17px;font-weight:800;text-align:right;padding:1
   </div>
   <div class="card">
     <h2>Backup</h2>
-    <div class="sub">Entries are saved on this phone, in this browser, and mirrored so an app update will not wipe them. A JSON backup includes your categories and caps. Export a backup now and then, and save it to Files or email it to yourself. Importing a JSON backup replaces entries, categories, and caps. A CSV import updates entries only and leaves your caps alone. Import also accepts a JSON or CSV backup from the Mas Budget page.</div>
+    <div class="sub">Entries are saved on this phone, in this browser, and mirrored so an app update will not wipe them. A JSON backup includes your categories, caps, and weekly income. Export a backup now and then, and save it to Files or email it to yourself. Importing a JSON backup replaces entries, categories, and caps, and updates weekly income if the file has it. A CSV import updates entries only and leaves your caps and income alone. Import also accepts a JSON or CSV backup from the Mas Budget page.</div>
     <div id="backupStatus" class="backup-note"></div>
     <div class="rowbtns">
       <div><button type="button" class="alt" id="expJsonBtn">⬇️ Export JSON</button></div>
@@ -228,8 +248,7 @@ var LEGACY_KEYS = ["masBudget.v1", "masBudget", "masHouseholdBudget.v1"];
 var IDB_NAME = "masBudget";
 var IDB_STORE = "kv";
 var IDB_KEY = "state";
-var WEEKLY_PAYCHECK = 803.86;
-var MONTHLY_INCOME = (WEEKLY_PAYCHECK * 52) / 12;
+var DEFAULT_WEEKLY_INCOME = 803.86;
 var DEFAULT_CATS = [
   { name:"Groceries", icon:"🛒", weeklyMax:40 },
   { name:"Dining", icon:"🍽️", weeklyMax:60 },
@@ -285,7 +304,7 @@ function parseCategories(raw){
   return out.length ? out : null;
 }
 
-var S = { version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories() };
+var S = { version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories(), weeklyIncome: DEFAULT_WEEKLY_INCOME };
 var tab = "home";
 var weeklyCat = "Dining";
 var monthlyCat = "Groceries";
@@ -302,6 +321,7 @@ var editingWeekly = false;
 var editingMonthly = false;
 var addIcon = "🏷️";
 var addCapSource = "weekly";
+var assignBaseline = null;
 
 function $(id){ return document.getElementById(id); }
 function escapeHtml(s){
@@ -383,6 +403,21 @@ function weeklyMaxOf(name){ var c = findCat(name); return c ? c.weeklyMax : 0; }
 function monthlyMaxOf(name){ var c = findCat(name); return c ? c.monthlyMax : 0; }
 function totalWeeklyMax(){ return cents(cats().reduce(function(s,c){ return s + Number(c.weeklyMax||0); }, 0)); }
 function totalMonthlyMax(){ return cents(cats().reduce(function(s,c){ return s + Number(c.monthlyMax||0); }, 0)); }
+function normalizeWeeklyIncome(v){
+  var n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_WEEKLY_INCOME;
+  return cents(n);
+}
+function weeklyIncome(){
+  return S.weeklyIncome == null ? DEFAULT_WEEKLY_INCOME : normalizeWeeklyIncome(S.weeklyIncome);
+}
+function monthlyIncome(){ return monthlyFromWeekly(weeklyIncome()); }
+function parseWeeklyIncome(obj){
+  if (!obj || obj.weeklyIncome == null) return null;
+  var n = Number(obj.weeklyIncome);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return cents(n);
+}
 function firstCatName(){ return cats()[0] ? cats()[0].name : "Other"; }
 function ensureSelectedCats(){
   if (!findCat(weeklyCat)) weeklyCat = firstCatName();
@@ -544,7 +579,8 @@ function parseStored(raw, source){
     obj = Object.assign({}, obj.state, {
       lastBackupAt: obj.lastBackupAt || obj.state.lastBackupAt,
       savedAt: obj.savedAt || obj.state.savedAt,
-      categories: obj.categories || obj.state.categories
+      categories: obj.categories || obj.state.categories,
+      weeklyIncome: obj.weeklyIncome != null ? obj.weeklyIncome : obj.state.weeklyIncome
     });
   }
   if (!Array.isArray(obj.entries)) return null;
@@ -563,6 +599,7 @@ function parseStored(raw, source){
   return {
     entries: entries,
     categories: categories,
+    weeklyIncome: parseWeeklyIncome(obj),
     lastBackupAt: obj.lastBackupAt || null,
     savedAt: obj.savedAt || null,
     source: source
@@ -594,14 +631,15 @@ function loadAll(){
   }).catch(function(){}).then(function(){
     var picked = pickState(cands);
     if (!picked){
-      return { version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories() };
+      return { version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories(), weeklyIncome: DEFAULT_WEEKLY_INCOME };
     }
     return {
       version:2,
       savedAt:picked.savedAt,
       lastBackupAt:picked.lastBackupAt,
       entries:picked.entries,
-      categories: picked.categories && picked.categories.length ? picked.categories : defaultCategories()
+      categories: picked.categories && picked.categories.length ? picked.categories : defaultCategories(),
+      weeklyIncome: picked.weeklyIncome != null ? picked.weeklyIncome : DEFAULT_WEEKLY_INCOME
     };
   });
 }
@@ -611,12 +649,14 @@ function persistNow(){
   S.version = 2;
   S.savedAt = new Date().toISOString();
   if (!Array.isArray(S.categories) || !S.categories.length) S.categories = defaultCategories();
+  if (S.weeklyIncome == null) S.weeklyIncome = DEFAULT_WEEKLY_INCOME;
   var payload = {
     version:2,
     savedAt:S.savedAt,
     lastBackupAt:S.lastBackupAt || null,
     entries:S.entries,
-    categories:S.categories
+    categories:S.categories,
+    weeklyIncome: weeklyIncome()
   };
   var lsOk = false;
   try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); lsOk = true; }catch(e){}
@@ -656,11 +696,13 @@ function setTab(id){
     var btn = document.querySelector('.tabs button[data-tab="'+t+'"]');
     if (btn) btn.classList.toggle("on", t === id);
   });
+  if (id === "settings") snapshotAssignBaseline();
   if (id === "home") renderHome();
   if (id === "monthly") renderMonthly();
   if (id === "categories") renderCategories();
   if (id === "history") renderHistory();
   if (id === "settings") renderSettings();
+  if (id !== "settings") clearAssignBaselineIfIdle();
 }
 
 function fillCatSelect(selected){
@@ -910,6 +952,130 @@ function updateLinkedPreview(el){
   }
 }
 
+function snapshotAssignBaseline(){
+  if (assignBaseline == null) assignBaseline = { caps: liveMonthlyCapsTotal() };
+}
+function clearAssignBaselineIfIdle(){
+  if (!editingWeekly && !editingMonthly && tab !== "settings") assignBaseline = null;
+}
+function liveWeeklyIncome(){
+  var el = $("incomeIn");
+  if (el && document.activeElement === el){
+    var n = parseCap(el.value);
+    if (Number.isFinite(n) && n >= 0) return cents(n);
+  }
+  return weeklyIncome();
+}
+function liveMonthlyIncome(){ return monthlyFromWeekly(liveWeeklyIncome()); }
+function liveMonthlyCapsTotal(){
+  var map = {};
+  cats().forEach(function(c){ map[c.name] = Number(c.monthlyMax||0); });
+  var nodes = document.querySelectorAll("input[data-cap][data-cat]");
+  var i, el, n, kind, name;
+  for (i = 0; i < nodes.length; i++){
+    el = nodes[i];
+    if (el.disabled) continue;
+    if (el.closest && el.closest("[hidden]")) continue;
+    var page = el.closest(".page");
+    if (page && !page.classList.contains("on")) continue;
+    n = parseCap(el.value);
+    if (!Number.isFinite(n) || n < 0) continue;
+    kind = el.getAttribute("data-cap");
+    name = el.getAttribute("data-cat");
+    if (!name || map[name] === undefined) continue;
+    if (kind === "monthly" || kind === "set-monthly") map[name] = cents(n);
+    else if (kind === "weekly" || kind === "set-weekly"){
+      var cat = findCat(name);
+      // Keep the stored monthly cap when the weekly field is unchanged, so a
+      // monthly edit does not drift by a cent after the weekly conversion.
+      if (cat && cents(n) === cents(cat.weeklyMax)) continue;
+      map[name] = monthlyFromWeekly(cents(n));
+    }
+  }
+  var tot = 0;
+  Object.keys(map).forEach(function(k){ tot += map[k]; });
+  return cents(tot);
+}
+function moneyDelta(n){
+  var v = cents(n);
+  var abs = "$" + Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  if (v > 0) return "+" + abs;
+  if (v < 0) return "−" + abs;
+  return abs;
+}
+function assignSummaryHtml(){
+  var income = liveMonthlyIncome();
+  var caps = liveMonthlyCapsTotal();
+  var left = cents(income - caps);
+  var wInc = liveWeeklyIncome();
+  var wCaps = weeklyFromMonthly(caps);
+  var wLeft = cents(wInc - wCaps);
+  var delta = assignBaseline ? cents(assignBaseline.caps - caps) : 0;
+  var leftCls = left < 0 ? "neg" : "pos";
+  var deltaCls = delta > 0 ? "pos" : delta < 0 ? "neg" : "zero";
+  var deltaText;
+  if (!assignBaseline) deltaText = "Edit a cap to see how much is freed up or added.";
+  else if (delta > 0) deltaText = moneyDelta(delta) + " freed up";
+  else if (delta < 0) deltaText = moneyDelta(delta);
+  else deltaText = "No change yet";
+  return '<div class="assign-card" aria-live="polite">' +
+    "<h3>Monthly leftover</h3>" +
+    '<div class="assign-row"><span>Monthly income</span><b>'+money(income)+"</b></div>" +
+    '<div class="assign-row"><span>Total monthly caps</span><b>'+money(caps)+"</b></div>" +
+    '<div class="assign-row"><span>Left to assign</span><b class="assign-left '+leftCls+'">'+money(left)+"</b></div>" +
+    '<div class="assign-delta '+deltaCls+'">'+escapeHtml(deltaText)+"</div>" +
+    '<div class="assign-week">Weekly: '+money(wInc)+" income · "+money(wCaps)+" caps · "+money(wLeft)+" left</div>" +
+    "</div>";
+}
+function updateAssignSummary(){
+  var home = $("homeAssign");
+  var month = $("monthAssign");
+  var settings = $("settingsAssign");
+  var html = assignSummaryHtml();
+  if (home){
+    home.hidden = !editingWeekly;
+    if (editingWeekly) home.innerHTML = html;
+  }
+  if (month){
+    month.hidden = !editingMonthly;
+    if (editingMonthly) month.innerHTML = html;
+  }
+  if (settings) settings.innerHTML = html;
+}
+function updateIncomeNote(){
+  var note = $("incomeMonthlyNote");
+  if (note) note.textContent = "That's " + money(monthlyFromWeekly(liveWeeklyIncome())) + " a month (weekly × 52 ÷ 12).";
+  var el = $("incomeIn");
+  if (el && document.activeElement !== el) el.value = weeklyIncome().toFixed(2);
+}
+function commitIncomeInput(){
+  var el = $("incomeIn");
+  if (!el) return;
+  var raw = el.value.trim();
+  if (raw === ""){
+    el.value = weeklyIncome().toFixed(2);
+    updateIncomeNote();
+    updateAssignSummary();
+    return;
+  }
+  var n = parseCap(raw);
+  if (!Number.isFinite(n) || n < 0){
+    el.value = weeklyIncome().toFixed(2);
+    showToast("Enter a valid weekly income.");
+    return;
+  }
+  S.weeklyIncome = cents(n);
+  persistNow();
+  el.value = weeklyIncome().toFixed(2);
+  updateIncomeNote();
+  renderHome();
+  if (tab === "monthly") renderMonthly();
+  if (tab === "categories") renderCategories();
+  if (tab === "history") renderHistory();
+  fillAbout();
+  updateAssignSummary();
+}
+
 function findCapInput(kind, name){
   var nodes = document.querySelectorAll("input[data-cap]");
   var i, el;
@@ -954,6 +1120,7 @@ function refreshAfterCapChange(mode){
   renderMonthly({ keepEditor: keep });
   if (tab === "categories") renderCategories();
   if (tab === "settings" && !keep) renderSettings();
+  updateAssignSummary();
 }
 
 function renderHome(){
@@ -962,14 +1129,14 @@ function renderHome(){
   var r = rangeInfo();
   var weekTotals = totalsFor(function(d){ return d >= r.wk0 && d <= r.wkEnd; });
   var weekSpent = sumObj(weekTotals);
-  var weekLeft = WEEKLY_PAYCHECK - weekSpent;
+  var weekLeft = weeklyIncome() - weekSpent;
   var weekCount = S.entries.filter(function(e){ return e.date >= r.wk0 && e.date <= r.wkEnd; }).length;
   $("homeSub").textContent = "Weekly spending tracker · week of " + shortDate(r.wk0);
   $("homeHero").innerHTML = heroHtml(
     "Spent this week", money(weekSpent),
     "Left over", money(weekLeft), weekLeft < 0,
-    (weekSpent / WEEKLY_PAYCHECK) * 100,
-    money0(weekSpent) + " spent from your " + money(WEEKLY_PAYCHECK) + " weekly paycheck · " + weekCount + (weekCount===1?" purchase":" purchases")
+    (weekSpent / weeklyIncome()) * 100,
+    money0(weekSpent) + " spent from your " + money(weeklyIncome()) + " weekly paycheck · " + weekCount + (weekCount===1?" purchase":" purchases")
   );
 
   $("weeklyPills").innerHTML = pillsHtml(catNames(), weeklyCat, "data-wcat");
@@ -1007,6 +1174,7 @@ function renderHome(){
   rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(weekSpent)+'</b> <span class="sub">of '+money(totalWeeklyMax())+'</span></span></div>';
   rows += '<div class="splitline"><span class="sub">Left over after spending</span><b style="color:'+(weekLeft<0?"var(--red)":"var(--grn)")+'">'+money(weekLeft)+"</b></div>";
   $("allCats").innerHTML = rows;
+  updateAssignSummary();
 }
 
 function daysLeftInMonth(iso){
@@ -1073,6 +1241,7 @@ function renderMonthly(){
   rows += '<div class="splitline" style="padding-top:12px;border-top:1px solid var(--card2)"><b>All categories</b><span><b>'+money(monthSpent)+'</b> <span class="sub">of '+money(totalMonthlyMax())+'</span></span></div>';
   rows += '<div class="splitline"><span class="sub">Left for the rest of the month</span><b style="color:'+(monthLeft<0?"var(--red)":"var(--grn)")+'">'+money(monthLeft)+"</b></div>";
   $("allMonthCats").innerHTML = rows;
+  updateAssignSummary();
 }
 
 function periodCapOf(c){
@@ -1089,7 +1258,7 @@ function renderCategories(){
   var yearTotals = totalsFor(function(d){ return d >= r.start12; });
   var periodTotals = period === "Week" ? weekTotals : period === "Month" ? monthTotals : yearTotals;
   var periodSpent = sumObj(periodTotals);
-  var periodIncome = period === "Week" ? WEEKLY_PAYCHECK : period === "Month" ? MONTHLY_INCOME : WEEKLY_PAYCHECK * 52;
+  var periodIncome = period === "Week" ? weeklyIncome() : period === "Month" ? monthlyIncome() : weeklyIncome() * 52;
   var periodRange = period === "Week" ? shortDate(r.wk0)+" to "+shortDate(r.wkEnd) : period === "Month" ? MONTH_NAMES[Number(r.monthKey.slice(5))-1]+" "+r.monthKey.slice(0,4) : shortDate(r.start12)+" to "+shortDate(r.today);
   var periodCount = S.entries.filter(function(e){
     if (period === "Week") return e.date >= r.wk0 && e.date <= r.wkEnd;
@@ -1152,7 +1321,7 @@ function renderHistory(){
   }).join("");
   var more = filtered.length > showCount ? '<div style="margin-top:6px"><button type="button" class="alt" id="showMoreBtn">Show more</button></div>' : "";
   $("histTab").innerHTML =
-    '<div class="card"><h2>Monthly spending vs income</h2>'+miniBars(vals, labels, MONTHLY_INCOME, function(){ return "#facc15"; })+'<div class="sub" style="font-size:12px;margin-top:6px">The dashed line is monthly income of '+money0(MONTHLY_INCOME)+'.</div></div>' +
+    '<div class="card"><h2>Monthly spending vs income</h2>'+miniBars(vals, labels, monthlyIncome(), function(){ return "#facc15"; })+'<div class="sub" style="font-size:12px;margin-top:6px">The dashed line is monthly income of '+money0(monthlyIncome())+'.</div></div>' +
     '<div class="card"><h2>Top merchants, last 12 months</h2>'+merchHtml+"</div>" +
     '<div class="card"><h2>Transactions</h2><div class="pills" id="filterPills">'+pillsHtml(["All"].concat(knownNames()), filter, "data-filter")+'</div><div class="sub" style="margin:10px 0">'+filtered.length+" "+(filtered.length===1?"entry":"entries")+"</div>"+list+more+"</div>";
 }
@@ -1195,19 +1364,24 @@ function renderAddIcons(){
     return '<button type="button" class="'+(icon===addIcon?"on":"")+'" data-icon="'+escapeHtml(icon)+'">'+escapeHtml(icon)+"</button>";
   }).join("");
 }
+function fillAbout(){
+  var lines = cats().map(function(c){
+    return '<div class="splitline" style="margin-top:0;padding:4px 0;font-size:14px"><span>'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+"</span><b>"+money(c.weeklyMax)+" / "+money(c.monthlyMax)+"</b></div>";
+  }).join("");
+  $("aboutBody").innerHTML =
+    "Weekly paycheck "+money(weeklyIncome())+", which is "+money(monthlyIncome())+" a month. Caps are weekly / monthly and stay linked when you edit them:" +
+    '<div style="margin-top:8px">'+lines+"</div>" +
+    '<div class="sub" style="margin-top:12px;line-height:1.5">Rent is not a default category. Everything here is what you log on this phone.</div>';
+}
 function renderSettings(){
   backupNote();
   updateDeleteAllLabel();
   updateResetCapsLabel();
   renderCapList();
   renderAddIcons();
-  var lines = cats().map(function(c){
-    return '<div class="splitline" style="margin-top:0;padding:4px 0;font-size:14px"><span>'+escapeHtml(c.icon)+" "+escapeHtml(c.name)+"</span><b>"+money(c.weeklyMax)+" / "+money(c.monthlyMax)+"</b></div>";
-  }).join("");
-  $("aboutBody").innerHTML =
-    "Weekly paycheck "+money(WEEKLY_PAYCHECK)+", which is "+money(MONTHLY_INCOME)+" a month. Caps are weekly / monthly and stay linked when you edit them:" +
-    '<div style="margin-top:8px">'+lines+"</div>" +
-    '<div class="sub" style="margin-top:12px;line-height:1.5">Rent is not a default category. Everything here is what you log on this phone.</div>';
+  updateIncomeNote();
+  fillAbout();
+  updateAssignSummary();
 }
 
 function markBackupDone(){
@@ -1235,7 +1409,7 @@ function sortedEntries(){
   return S.entries.slice().sort(function(a,b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
 }
 function doExportJSON(){
-  var blob = JSON.stringify({ app:"Mas Budget", version:2, exported:new Date().toISOString(), lastBackupAt:new Date().toISOString(), entries:S.entries, categories:S.categories }, null, 2);
+  var blob = JSON.stringify({ app:"Mas Budget", version:2, exported:new Date().toISOString(), lastBackupAt:new Date().toISOString(), entries:S.entries, categories:S.categories, weeklyIncome: weeklyIncome() }, null, 2);
   var box = $("exportBox");
   box.hidden = false;
   box.value = blob;
@@ -1262,6 +1436,14 @@ function applyImport(text){
     if (list.length === 0 && !importedCats){ showToast("No entries found in that backup."); return; }
     if (list.length) S.entries = list;
     if (importedCats) S.categories = importedCats;
+    var parsedObj = null;
+    try{
+      var raw = String(text||"").trim();
+      if (raw.startsWith("{")) parsedObj = JSON.parse(raw);
+    }catch(err2){ parsedObj = null; }
+    var importedIncome = parseWeeklyIncome(parsedObj) ;
+    if (importedIncome == null && parsedObj && parsedObj.state) importedIncome = parseWeeklyIncome(parsedObj.state);
+    if (importedIncome != null) S.weeklyIncome = importedIncome;
     ensureSelectedCats();
     S.lastBackupAt = new Date().toISOString();
     persistNow();
@@ -1381,8 +1563,18 @@ function bind(){
       fn();
     });
   }
-  bindToggle("editWeeklyBtn", function(){ editingWeekly = !editingWeekly; renderHome(); });
-  bindToggle("editMonthlyBtn", function(){ editingMonthly = !editingMonthly; renderMonthly(); });
+  bindToggle("editWeeklyBtn", function(){
+    editingWeekly = !editingWeekly;
+    if (editingWeekly) snapshotAssignBaseline();
+    else clearAssignBaselineIfIdle();
+    renderHome();
+  });
+  bindToggle("editMonthlyBtn", function(){
+    editingMonthly = !editingMonthly;
+    if (editingMonthly) snapshotAssignBaseline();
+    else clearAssignBaselineIfIdle();
+    renderMonthly();
+  });
   document.addEventListener("input", function(ev){
     var el = ev.target;
     if (el.id === "addIcon"){
@@ -1393,15 +1585,29 @@ function bind(){
     }
     if (el.id === "addWeekly"){ addCapSource = "weekly"; updateAddLinkNote(); return; }
     if (el.id === "addMonthly"){ addCapSource = "monthly"; updateAddLinkNote(); return; }
-    if (el.getAttribute && el.getAttribute("data-cap")) updateLinkedPreview(el);
+    if (el.id === "incomeIn"){
+      updateIncomeNote();
+      updateAssignSummary();
+      return;
+    }
+    if (el.getAttribute && el.getAttribute("data-cap")){
+      updateLinkedPreview(el);
+      updateAssignSummary();
+    }
   });
   document.addEventListener("focusout", function(ev){
     var el = ev.target;
+    if (el && el.id === "incomeIn"){ commitIncomeInput(); return; }
     if (!(el && el.getAttribute && el.getAttribute("data-cap") && el.getAttribute("data-cat"))) return;
     commitCapInput(el, false);
   });
   document.addEventListener("keydown", function(ev){
     var el = ev.target;
+    if (ev.key === "Enter" && el && el.id === "incomeIn"){
+      ev.preventDefault();
+      el.blur();
+      return;
+    }
     if (ev.key === "Enter" && el && el.getAttribute && el.getAttribute("data-cap") && el.getAttribute("data-cat")){
       ev.preventDefault();
       el.blur();
@@ -1508,6 +1714,7 @@ function applyLoadedState(state){
   S = state;
   if (!Array.isArray(S.entries)) S.entries = [];
   if (!Array.isArray(S.categories) || !S.categories.length) S.categories = defaultCategories();
+  S.weeklyIncome = S.weeklyIncome == null ? DEFAULT_WEEKLY_INCOME : normalizeWeeklyIncome(S.weeklyIncome);
   ensureSelectedCats();
   // Write through to the stable key + IndexedDB so future updates keep this data.
   // Legacy keys are never removed.
@@ -1521,7 +1728,7 @@ function boot(){
   requestPersistentStorage();
   bind();
   loadAll().then(applyLoadedState).catch(function(){
-    applyLoadedState({ version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories() });
+    applyLoadedState({ version:2, savedAt:null, lastBackupAt:null, entries:[], categories: defaultCategories(), weeklyIncome: DEFAULT_WEEKLY_INCOME });
   });
   registerSW();
 }
